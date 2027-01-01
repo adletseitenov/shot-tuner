@@ -12,6 +12,8 @@ jobs:
       - run: sh shot-tuner/test/run.sh
       - name: the page in Java is the page in page.html
         run: python3 shot-tuner/page/make.py && git diff --exit-code
+      - name: the page's script has no mistakes in it
+        run: sed -n '/<script>/,/<\/script>/p' shot-tuner/page/page.html | sed '1s/.*<script>//;$s/<\/script>.*//' > /tmp/page.js && node --check /tmp/page.js
   ftc-sdk:
     strategy:
       fail-fast: false

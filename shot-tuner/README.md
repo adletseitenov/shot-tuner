@@ -35,11 +35,7 @@ protected void feed(boolean on) { pusher.setPosition(on ? PUSH : BACK); }
 protected void setRpm(double rpm) { shooter.setTarget(rpm * TICKS_PER_REV / 60); shooter.update(); }
 protected double rpm() { return shooter.getVelocity() * 60 / TICKS_PER_REV; }
 
-// Distance from Pedro Pathing, in inches. Create the follower and set the starting pose in setup()
-protected double distance() {
-    follower.update();
-    return Math.hypot(GOAL_X - follower.getPose().getX(), GOAL_Y - follower.getPose().getY());
-}
+// Inches instead of centimetres
 protected String unit() { return "in"; }
 protected double distanceStep() { return 2; }
 ```
@@ -49,6 +45,28 @@ Already have an InterpLUT? Put its numbers into `startTable()`. If they are in t
 Feeding with a gate: see `examples/TailwindShotTuner.java`. It is for reading only and does not compile without our robot's classes.
 </details>
 
+## See the robot on the map
+
+Without localization the map already shows where to put the robot: which tile and how far from its edges. Give it the robot's position, and you also see the robot move, how far it still has to go, and the distance is worked out by itself.
+
+```java
+// {x, y, heading}: Pedro Pathing field coordinates, inches and radians. Called every loop, also before START
+protected double[] pose() {
+    follower.update();
+    return new double[]{follower.pose().x(), follower.pose().y(), follower.pose().heading()};     // Pedro 3
+}
+```
+
+- **Pedro Pathing 3:** copy `examples/PedroShotTuner.java` next to your code. It also lets you drive with the sticks, and while you hold X (□) the robot drives to the place by itself.
+- **Pedro 2:** `follower.getPose().getX()`, `getY()`, `getHeading()`.
+- **Road Runner, Pinpoint and others:** 0, 0 must be the corner on the left, as seen from the audience, x to the right, y away from the audience. If your zero is in the middle of the field and the axes point the same way, add 70.75 to both.
+
+Before START check that the robot on the map is where it really stands. If not, the starting pose in your code is wrong.
+
+**Driving by itself** is off until you fill in `drive()` and `canDrive()`. It works only while X is held and stops when you let go. It refuses to go through the HIVE or a FLOWER, but it does not see people and other robots: stay ready to let go.
+
+Shooter not at the front? `shooterHeading()` returns 180 for the back. Robot size for the map: `robotSize()`, 18 inches by default.
+
 ## How to measure distance
 
 Along the floor, always between the same two points, both when tuning and in a match. In a table from the website that is from the shooter axis to a point in front of the HIVE centre, 25 cm (10 in) from the field centre line.
@@ -57,7 +75,7 @@ Tuning with a tape measure, but the robot works out the distance in a match? Put
 
 ## Tuning
 
-Before START choose the mode with X. Y chooses the start table: saved on the robot, from your code, or last time's if you forgot to save.
+Before START choose the mode with X or on the page. B chooses the red or blue HIVE, A its side: take the one the raised cell faces. Y chooses the start table: saved on the robot, from your code, or last time's if you forgot to save.
 
 | Mode | When | How much |
 |---|---|---|
@@ -75,15 +93,16 @@ Gamepad 1, PlayStation names in brackets:
 | B (○) | undo the last answer |
 | D-pad left / right | change the distance, only before the first answer at this place |
 | RB (R1) | next place; after the last one it returns to places you skipped |
+| X (□) | hold: the robot drives to the place, if you set that up |
 | Y (△) | save the table on the robot |
 
-1. Put the robot at the distance on the screen. Cannot stand exactly there? Enter yours before the first answer.
+1. Put the robot on the place shown on the map, shooter to the HIVE. Want another place? Press on the map before the first answer.
 2. Press LB and wait for READY. Hold RT until **one** ball leaves, then let go.
 3. Answer and shoot again. The rpm will jump and some balls will miss: that is how the program finds the limits. The best number so far is `Best rpm here`.
 4. When the screen says DONE, press RB and move.
 5. Press Y at the end and copy the `new ShotTable(...)` line into your code.
 
-**The web page is easier.** Connect a phone or laptop to the robot's Wi-Fi and open the address on the screen, usually `http://192.168.43.1:24690`. It has the same answers, a graph and the line to copy. It cannot shoot or spin the flywheel. It uses its own port, so FTC Dashboard, Panels and Limelight keep working. Turn it off at events: make `webPage()` return `false`.
+**The web page is easier.** Connect a phone or laptop to the robot's Wi-Fi and open the address on the screen, usually `http://192.168.43.1:24690`. It shows what to do now, the field map, the answers, a graph and the line to copy. It cannot shoot, spin the flywheel or drive. It uses its own port, so FTC Dashboard, Panels and Limelight keep working. Turn it off at events: make `webPage()` return `false`.
 
 ### What to answer
 
@@ -140,4 +159,4 @@ The flywheel spins only after START and LB. Wear safety glasses, keep hands away
 
 ## Try it without a robot
 
-`sh shot-tuner/test/run.sh Demo` starts a pretend robot and prints the page address; without `Demo` it runs the tests. Needs JDK 17 or newer; on Windows use Git Bash.
+`sh shot-tuner/test/run.sh Demo` starts a pretend robot and prints the page address; `Demo hand` is a robot that is moved by hand, `Demo none` one without localization. Without `Demo` it runs the tests. Needs JDK 17 or newer; on Windows use Git Bash.

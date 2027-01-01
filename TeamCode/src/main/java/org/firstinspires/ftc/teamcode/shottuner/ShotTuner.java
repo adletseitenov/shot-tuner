@@ -50,6 +50,12 @@ public class ShotTuner {
         for (Spot s : done.values()) l.addAll(s.log());
         return l;
     }
+    /** {distance, shots, needed} of every place. */
+    double[][] progress() {
+        double[][] p = new double[plan.length][];
+        for (int i = 0; i < p.length; i++) p[i] = new double[]{done.containsKey(i) ? done.get(i).distance : plan[i], done.containsKey(i) ? done.get(i).shots() : 0, SHOTS[i]};
+        return p;
+    }
     /** Rpm for the next shot. */
     public double nextRpm() { return next; }
     /** Best rpm known for this distance. */

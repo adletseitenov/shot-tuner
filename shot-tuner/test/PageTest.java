@@ -49,6 +49,10 @@ public class PageTest extends ShotTunerOpMode {
             ok(ask("POST", "/do/next", "Host: evil.example\r\nX-Shot-Tuner: 1\r\n").contains("403"), "nor through a false name");
             ok(ask("POST", "/do/spin", OK).contains("404"), "no other commands");
             press("hit"); ok(state().contains("\"note\":\"shoot\""), "no answer without a shot");
+            press("team"); ok(state().contains("\"red\":false"), "blue HIVE"); press("team");
+            press("at/58/30.5"); ok(state().contains("\"picked\":true") && state().contains("\"far\":false") && Math.abs(at() - 30.25 * 2.54) < .2, "a place picked on the map");
+            press("auto"); ok(state().contains("\"picked\":false"), "back to the suggested place"); press("side");
+            ok(ask("POST", "/do/at/1e9/5", OK).contains("404") && ask("POST", "/do/at/-5/5", OK).contains("404") && ask("POST", "/do/at/5", OK).contains("404"), "only numbers");
             double d = at(); press("farther"); ok(Math.abs(at() - d - 5) < .01, "distance");
             r.gamepad1.left_bumper = true; Thread.sleep(50); r.gamepad1.left_bumper = false; wait(r, "rpm  READY");
             r.gamepad1.right_trigger = 1; Thread.sleep(50); r.gamepad1.right_trigger = 0; Thread.sleep(50);

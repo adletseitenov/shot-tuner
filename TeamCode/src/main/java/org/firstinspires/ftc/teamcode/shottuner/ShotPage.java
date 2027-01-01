@@ -24,11 +24,11 @@ import java.util.concurrent.TimeUnit;
  * Taken by others on a robot: 5555 ADB; 5800-5819 Limelight and its Panels proxy; 8000 FTC Dashboard; 8001, 8002 Panels;
  * 8080, 8081 the Robot Controller app (also serves /dash and /as); 10158, 12649 Pedro AutoTune; 20884 UDP Driver Station.
  * Free ports that Android hands out by itself start at 32768. If our port is taken it tries the next ones, and if
- * nothing works the program goes on without the page. The page can only send answers; it cannot spin the flywheel or shoot.
+ * nothing works the program goes on without the page. The page can only send answers; it cannot spin the flywheel, shoot or drive.
  */
 final class ShotPage {
     static final int PORT = 24690, TRIES = 5;
-    private static final List<String> COMMANDS = Arrays.asList("hit", "short", "long", "undo", "next", "save", "closer", "farther");
+    private static final List<String> COMMANDS = Arrays.asList("hit", "short", "long", "undo", "next", "save", "closer", "farther", "team", "side", "auto", "full", "trim");
 
     private final Queue<String> commands = new ArrayBlockingQueue<>(16);
     private static final int MS_PER_REQUEST = 2000;
@@ -107,6 +107,9 @@ final class ShotPage {
                 send(c, "200 OK", "application/json", state);
             } else if (q[0].equals("POST") && path.startsWith("/do/") && COMMANDS.contains(path.substring(4))) {
                 boolean ok = ours && commands.offer(path.substring(4));
+                send(c, ok ? "200 OK" : "403 Forbidden", "text/plain", ok ? "ok" : "no");
+            } else if (q[0].equals("POST") && path.matches("/do/at/\\d{1,3}(\\.\\d{1,2})?/\\d{1,3}(\\.\\d{1,2})?")) {    // a place on the map
+                boolean ok = ours && commands.offer(path.substring(4).replace('/', ' '));
                 send(c, ok ? "200 OK" : "403 Forbidden", "text/plain", ok ? "ok" : "no");
             } else send(c, "404 Not Found", "text/plain", "not found");
         } catch (Throwable ignored) {

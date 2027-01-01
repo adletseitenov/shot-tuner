@@ -16,6 +16,7 @@ import java.util.Locale;
  *
  * INIT:  X / square   switch between TRIM (quick fix) and FULL (new table)
  *        Y / triangle choose the start table: saved, last time's or from the code
+ *        B / circle   red or blue HIVE        A / cross   which side of it (the side the raised cell faces)
  * START: LB           flywheel on / off
  *        RT           shoot (waits until the flywheel is at speed)
  *        A / cross    it scored
@@ -24,6 +25,7 @@ import java.util.Locale;
  *        RB           next distance
  *        D-pad left / right   distance, when there is no sensor for it
  *        Y / triangle save the table on the robot
+ *        X / square   hold: the robot drives to the place by itself, if you filled in drive(). Let go: it stops
  *
  * The same answers can be given on a phone or laptop on the robot's Wi-Fi: http://192.168.43.1:24690
  */
@@ -45,8 +47,24 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
 
     // ---- what you may change
     protected double maxRpm() { return 6000; }
-    /** Distance to the goal from odometry or a camera, in the unit of your table. NaN = the driver sets it. */
+    /**
+     * Where the robot is, for the map on the page: {x, y, heading} in Pedro Pathing field coordinates, inches and radians.
+     * null = no localization. Called every loop, also before START: update your localizer here. Use the place of the
+     * shooter axis if it is far from the robot centre. The distance to the goal is then worked out by itself.
+     */
+    protected double[] pose() { return null; }
+    /** true = the robot can drive to a place by itself: fill in drive() and pose(). It drives only while X is held. */
+    protected boolean canDrive() { return false; }
+    /** Called every loop after START. {x, y, heading} = drive there; null = stop, or let the driver use the sticks. */
+    protected void drive(double[] to) { }
+    /** Where the shooter points, degrees from the robot's front, left is plus. 180 = it shoots over the back. */
+    protected double shooterHeading() { return 0; }
+    /** Distance to the goal from a sensor, in the unit of your table. NaN = take it from pose(), or the driver sets it. */
     protected double distance() { return Double.NaN; }
+    /** The longer side of the robot, inches. The map looks for places where it fits. */
+    protected double robotSize() { return 18; }
+    /** {x, y} on the floor that your distances are measured to, inches. far = the side away from the audience. */
+    protected double[] goal(boolean red, boolean far) { return Field.goal(red, far); }
     /** One press of the D-pad. */
     protected double distanceStep() { return 5; }
     protected String unit() { return "cm"; }
@@ -64,6 +82,8 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
     private double target = 0;
     private boolean picked;     // the driver chose the start table in INIT, so it may be saved without shots
     private ShotTable lost;     // last time's answers that were never saved
+    private boolean red = true, far = true;
+    private double[] pose;      // now, null = unknown
 
     @Override
     public void runOpMode() {
@@ -86,8 +106,13 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
         boolean fromFile = file != null, y0 = true;
         picked = false;
         ShotTuner.Mode mode = fromFile ? ShotTuner.Mode.TRIM : ShotTuner.Mode.FULL;
-        boolean x = true;
+        boolean x = true, b0 = true, a0 = true;
+        boolean map = Field.perInch(unit()) > 0;
         while (opModeInInit()) {
+            pose = checked(pose());
+            if (gamepad1.b && !b0) red = !red;
+            if (gamepad1.a && !a0) far = !far;
+            b0 = gamepad1.b; a0 = gamepad1.a;
             if (gamepad1.x && !x) mode = mode == ShotTuner.Mode.TRIM ? ShotTuner.Mode.FULL : ShotTuner.Mode.TRIM;
             x = gamepad1.x;
             if (gamepad1.y && !y0) { do pick = (pick + 1) % 3; while (from[pick] == null); start = from[pick]; picked = true; }
@@ -96,8 +121,13 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
             telemetry.addData("Start table (Y)", pick == 2 ? "from the code" : pick == 0 ? "saved on the robot" : "last time, not saved");
             if (file != null && !file.toJava().equals(code.toJava())) telemetry.addLine("The saved table and the code differ. The saved one is used in matches.");
             if (lost != null && pick != 1) telemetry.addLine("Last time the answers were not saved. Press Y to go on from them.");
-            page.show("{\"init\":true}");
-            while (page.command() != null) { }      // a button pressed on the page before START must not act after it
+            if (map) telemetry.addData("HIVE (B, A)", "%s, %s side", red ? "red" : "blue", far ? "far" : "audience");
+            page.show("{\"init\":true,\"trim\":" + (mode == ShotTuner.Mode.TRIM) + ",\"many\":" + (start.min() < start.max()) + field(null, false, false) + "}");
+            for (String c; (c = page.command()) != null; ) {
+                turn(c);
+                if (c.equals("full")) mode = ShotTuner.Mode.FULL;
+                if (c.equals("trim")) mode = ShotTuner.Mode.TRIM;
+            }      // an answer pressed on the page before START must not act after it
             web(page);
             telemetry.addLine("The flywheel will spin after START and LB. Keep hands away.");
             telemetry.update();
@@ -108,6 +138,11 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
         boolean on = false, feeding = false, answered = false, lb = true, rb = true, rt = true, a = true, b = true, y = true, up = true, down = true, left = true, right = true;
         double fired = 0, manual = t.distance(), measured = Double.NaN;
         String note = "";
+        double[][] stood = new double[t.spots()][];     // where the robot was at the first shot of each place
+        double[] chosen = null, spot = null, going = null;      // picked on the map; where to stand; where the robot drives now
+        double planned = t.distance(), spotFor = Double.NaN;
+        int chosenAt = 0;
+        boolean gx = true, spotRed = red, spotFar = far;
         ElapsedTime steady = new ElapsedTime(), alive = new ElapsedTime(), climb = new ElapsedTime(), shown = new ElapsedTime(), seen = new ElapsedTime();
         ShotTable now = t.table();
         int known = -1;
@@ -116,13 +151,19 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
         Gamepad g = new Gamepad();
         while (opModeIsActive()) {
             g.copy(gamepad1);       // the SDK changes gamepad1 at any moment, so one loop must look at one copy
+            pose = checked(pose());
             double sensor = distance();
+            if (Double.isNaN(sensor) && pose != null && map) {
+                double[] goal = goal(red, pose[1] > Field.SIZE / 2);
+                sensor = Math.hypot(goal[0] - pose[0], goal[1] - pose[1]) * Field.perInch(unit());
+            }
             if (!Double.isNaN(sensor)) { measured = sensor; seen.reset(); }
             else if (seen.seconds() < .5) sensor = measured;    // a camera misses a frame now and then
             boolean hasSensor = !Double.isNaN(sensor);
 
             String web = page.command();     // one button from the page per loop, same meaning as on the gamepad
             if (web == null) web = "";
+            if (web.equals("team") || web.equals("side")) { turn(web); chosen = null; }
 
             if (g.left_bumper && !lb) on = !on;
             if ((g.right_bumper && !rb || web.equals("next")) && !feeding) {
@@ -134,7 +175,26 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
                 double before = manual;
                 if (g.dpad_right && !right || web.equals("farther")) { manual += distanceStep(); t.standAt(manual); }
                 if ((g.dpad_left && !left || web.equals("closer")) && manual > distanceStep()) { manual -= distanceStep(); t.standAt(manual); }
-                if (manual != before) fired = 0;      // that ball flew from another distance
+                if (manual != before) { fired = 0; chosen = null; }      // that ball flew from another distance
+            }
+            if (web.equals("auto") && chosen != null && t.shots() == 0 && !feeding) { manual = planned; t.standAt(manual); chosen = null; fired = 0; }
+            if (map && web.startsWith("at ")) {
+                String[] q = web.split(" ");
+                double x1 = Double.parseDouble(q[1]), y1 = Double.parseDouble(q[2]);
+                boolean away = y1 > Field.SIZE / 2;
+                double[] goal = goal(red, away), p = Field.picked(x1, y1, goal, away, robotSize());
+                if (t.shots() > 0 || feeding) note = "This place already has answers: finish it first.";
+                else if (p == null) note = "Not there: no room, or the cell cannot be hit from there.";
+                else {
+                    if (chosen == null) planned = t.distance();
+                    far = away;
+                    chosen = p;
+                    chosenAt = t.spot();
+                    manual = Math.hypot(goal[0] - x1, goal[1] - y1) * Field.perInch(unit());
+                    t.standAt(manual);
+                    fired = 0;
+                    note = "";
+                }
             }
 
             // An answer belongs to the rpm of the last shot, not to the rpm that is shown now.
@@ -155,6 +215,25 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
             }
             if (g.y && !y || web.equals("save")) note = save(t);
 
+            if (chosenAt != t.spot()) chosen = null;
+            if (!map) spot = null;
+            else if ((t.shots() > 0 || fired > 0) && stood[t.spot()] != null) { spot = stood[t.spot()]; spotFor = Double.NaN; }
+            else if (chosen != null) { spot = facing(chosen); spotFor = Double.NaN; }
+            else if (spotFor != t.distance() || spotRed != red || spotFar != far) {     // takes a moment, so only when something changed
+                spotFor = t.distance(); spotRed = red; spotFar = far;
+                spot = facing(Field.spot(spotFor / Field.perInch(unit()), goal(red, far), far, robotSize()));
+            }
+
+            if (g.x && !gx && canDrive() && !feeding) {
+                if (pose == null) note = "Cannot drive: the robot does not know where it is.";
+                else if (spot == null) note = "Cannot drive: there is no place for this distance.";
+                else if (!Field.clear(pose, spot, robotSize())) note = "Cannot drive: the HIVE or a FLOWER is in the way. Go around it with the sticks.";
+                else { going = spot; note = ""; }
+            }
+            gx = g.x;
+            if (!g.x || pose == null) going = null;
+            drive(going);
+
             target = on ? t.nextRpm() : 0;
             double speed = rpm();
             if (!(Math.abs(speed - target) <= readyRpm())) steady.reset();      // also when rpm() is NaN
@@ -169,7 +248,8 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
             if (!on || ready) climb.reset();
             boolean slow = climb.seconds() > 6;
             boolean trigger = g.right_trigger > .5;
-            if (trigger && !rt) {
+            if (trigger && !rt && going != null) note = "Let go of X first: the robot is driving.";
+            else if (trigger && !rt) {
                 if (!on) note = "Press LB: the flywheel is off.";
                 else if (!ready) note = "Wait for READY.";
                 else {
@@ -180,6 +260,7 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
                         if (Math.abs(t.nextRpm() - target) > readyRpm() / 2) { note = "Wait for READY: new rpm for this distance."; fired = 0; }
                     } else if (hasSensor && Math.abs(sensor - t.distance()) > 2 * distanceStep()) note = "Robot moved: go back to " + length(t.distance()) + " " + unit();
                     if (note.isEmpty()) {
+                        if (t.shots() == 0) stood[t.spot()] = pose != null ? pose : spot;
                         feeding = true;
                         fired = target;
                         answered = false;
@@ -202,18 +283,21 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
             }
             if (page.watched() && shown.seconds() > .1) {
                 shown.reset();
-                page.show(state(t, start, now, on, ready, hasSensor, answered ? 0 : fired, clash, fine,
+                page.show(state(t, start, now, on, ready, hasSensor, answered ? 0 : fired, clash, fine, field(spot, chosen != null, going != null),
                         slow && (note.isEmpty() || note.startsWith("Noted") || note.startsWith("Wait") || note.startsWith("Last answer")) ? "slow" : note));
             }
 
+            telemetry.addData("NOW", now(t, on, ready, going != null, fired > 0 && !answered));
             web(page);
             telemetry.addData("Place", "%d of %d: stand at %s %s%s", t.spot() + 1, t.spots(), length(t.distance()), unit(),
                     hasSensor ? " (now " + length(sensor) + ")" : Double.isNaN(measured) ? "" : " (the sensor sees nothing)");
+            if (spot != null && t.shots() == 0) telemetry.addLine((red ? "Red" : "Blue") + " HIVE: " + Field.words(spot, Field.perInch(unit()), unit()));
             telemetry.addData("Flywheel", "%.0f / %.0f rpm  %s", rpm(), target, !on ? "OFF (LB)" : ready ? "READY" : "wait");
             telemetry.addData("Shots here", "%d of %d%s", t.shots(), t.need(), !t.spotDone() ? "" : t.allDone() ? "  DONE: Y to save" : "  DONE: RB, next place");
             if (t.shots() > 0) telemetry.addData("Best rpm here", "%.0f  (give or take %.0f)", t.bestRpm(), 2 * t.doubt() * t.bestRpm());
             if (clash) telemetry.addLine("Answers contradict each other: a wrong button (B = undo), or the shooter is inconsistent. Then fix that first.");
             if (fine) telemetry.addLine("Your old table was still about right: saving changes little.");
+            if (canDrive()) telemetry.addLine(going != null ? "DRIVING: let go of X to stop" : "Hold X: the robot drives to the place");
             telemetry.addLine("RT shoot 1 ball | A scored | D-pad down short, up long | B undo");
             if (slow) telemetry.addLine("The flywheel does not reach the target. Check TICKS_PER_REV, maxRpm() and the motor PIDF.");
             if (!note.isEmpty()) telemetry.addLine(note);
@@ -228,16 +312,57 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
         if (page.port() > 0) telemetry.addLine("Page: http://192.168.43.1:" + page.port() + " (phone hub: 192.168.49.1)");
     }
 
-    private String state(ShotTuner t, ShotTable start, ShotTable now, boolean on, boolean ready, boolean sensor, double fired, boolean clash, boolean fine, String note) {
+    private String state(ShotTuner t, ShotTable start, ShotTable now, boolean on, boolean ready, boolean sensor, double fired, boolean clash, boolean fine, String field, String note) {
         String k = note.startsWith("Shoot first") ? "shoot" : note.startsWith("This was the last") ? "last" : note.startsWith("Last answer") ? "removed"
-                : note.startsWith("Nothing") ? "nothing" : note.startsWith("Press LB") ? "off" : note.startsWith("Flywheel stopped") ? "stopped" : note.equals("slow") ? "slow" : note.startsWith("Wait") ? "wait" : note.startsWith("Robot moved") ? "moved"
+                : note.startsWith("Nothing") ? "nothing" : note.startsWith("Press LB") ? "off" : note.startsWith("Flywheel stopped") ? "stopped" : note.equals("slow") ? "slow" : note.startsWith("Wait") ? "wait" : note.startsWith("Robot moved") ? "moved" : note.startsWith("Not there") ? "room" : note.startsWith("This place already") ? "busy"
+                : note.startsWith("Cannot drive: the robot") ? "blind" : note.startsWith("Cannot drive: there") ? "noplace" : note.startsWith("Cannot drive") ? "blocked" : note.startsWith("Let go") ? "letgo"
                 : note.startsWith("SAVED") ? "saved" : note.startsWith("No shots") ? "none" : note.startsWith("NOT SAVED") ? "failed" : "";
         StringBuilder log = new StringBuilder();
         for (double[] s : t.log()) log.append(log.length() > 0 ? "," : "").append(String.format(Locale.US, "[%.3f,%.0f,%d]", s[0], s[1], (int) s[2]));
-        return String.format(Locale.US, "{\"place\":%d,\"places\":%d,\"distance\":%.3f,\"unit\":\"%s\",\"step\":%s,\"rpm\":%.0f,\"target\":%.0f,\"on\":%b,\"ready\":%b,"
-                        + "\"shots\":%d,\"need\":%d,\"total\":%d,\"done\":%b,\"best\":%.0f,\"give\":%.0f,\"clash\":%b,\"fine\":%b,\"fired\":%.0f,\"sensor\":%b,\"note\":\"%s\",\"start\":%s,\"table\":%s,\"log\":[%s],\"java\":\"%s\"}",
-                t.spot() + 1, t.spots(), t.distance(), unit().replaceAll("[^\\p{L}0-9 ]", ""), number(distanceStep()), number(rpm()), target, on, ready,
-                t.shots(), t.need(), t.totalShots(), t.allDone(), t.bestRpm(), 2 * t.doubt() * t.bestRpm(), clash, fine, fired, sensor, k, rows(start), rows(now), log, now.toJava());
+        return String.format(Locale.US, "{\"all\":%s,\"place\":%d,\"places\":%d,\"distance\":%.3f,\"unit\":\"%s\",\"step\":%s,\"rpm\":%.0f,\"target\":%.0f,\"on\":%b,\"ready\":%b,"
+                        + "\"shots\":%d,\"need\":%d,\"total\":%d,\"done\":%b,\"best\":%.0f,\"give\":%.0f,\"clash\":%b,\"fine\":%b,\"fired\":%.0f,\"sensor\":%b,\"note\":\"%s\",\"start\":%s,\"table\":%s,\"log\":[%s],\"java\":\"%s\"%s}",
+                all(t), t.spot() + 1, t.spots(), t.distance(), unit().replaceAll("[^\\p{L}0-9 ]", ""), number(distanceStep()), number(rpm()), target, on, ready,
+                t.shots(), t.need(), t.totalShots(), t.allDone(), t.bestRpm(), 2 * t.doubt() * t.bestRpm(), clash, fine, fired, sensor, k, rows(start), rows(now), log, now.toJava(), field);
+    }
+
+    /** The map for the page, inches. */
+    private String field(double[] spot, boolean chosen, boolean going) {
+        if (Field.perInch(unit()) == 0) return "";
+        double[] goal = goal(red, far);
+        return String.format(Locale.US, ",\"field\":{\"red\":%b,\"far\":%b,\"size\":%s,\"unit\":\"%s\",\"per\":%s,\"goal\":[%.2f,%.2f],\"spot\":%s,\"pose\":%s,\"picked\":%b,\"auto\":%b,\"going\":%b,\"shooter\":%s}",
+                red, far, number(robotSize()), unit().replaceAll("[^\\p{L}0-9 ]", ""), number(Field.perInch(unit())), goal[0], goal[1], place(spot), place(pose), chosen, canDrive(), going, number(shooterHeading()));
+    }
+
+    private static String place(double[] p) { return p == null ? "null" : String.format(Locale.US, "[%.2f,%.2f,%.3f]", p[0], p[1], p[2]); }
+
+    /** The robot's own heading there, so that the shooter looks at the goal. */
+    private double[] facing(double[] p) { return p == null ? null : new double[]{p[0], p[1], Math.atan2(Math.sin(p[2] - Math.toRadians(shooterHeading())), Math.cos(p[2] - Math.toRadians(shooterHeading())))}; }
+
+    private static double[] checked(double[] p) {
+        if (p == null || p.length < 3) return null;
+        for (int i = 0; i < 3; i++) if (Double.isNaN(p[i]) || Double.isInfinite(p[i])) return null;
+        return new double[]{p[0], p[1], p[2]};
+    }
+
+    private void turn(String command) {
+        if (command.equals("team")) red = !red;
+        if (command.equals("side")) far = !far;
+    }
+
+    private static String all(ShotTuner t) {
+        StringBuilder s = new StringBuilder("[");
+        for (double[] p : t.progress()) s.append(s.length() > 1 ? "," : "").append(String.format(Locale.US, "[%.3f,%.0f,%.0f]", p[0], p[1], p[2]));
+        return s.append("]").toString();
+    }
+
+    /** The one thing to do now, for the first line of the Driver Station. */
+    private String now(ShotTuner t, boolean on, boolean ready, boolean driving, boolean asks) {
+        if (driving) return "the robot drives to the place. Let go of X to stop";
+        if (asks) return "say where the ball went: A scored, D-pad down short, D-pad up long";
+        if (t.allDone()) return "press Y to save the table";
+        if (t.spotDone()) return "press RB for the next place";
+        String put = t.shots() == 0 ? "put the robot on the place below, " : "";
+        return put + (!on ? "press LB to start the flywheel" : ready ? "hold RT until one ball flies out" : "wait until the flywheel is at speed");
     }
 
     /** 1.37 m, but 137 cm. */
