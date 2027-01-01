@@ -1,0 +1,1 @@
+package com.qualcomm.robotcore.util; public class ElapsedTime { public static double now=0; double t=now; public void reset(){t=now;} public double seconds(){return now-t;} public double milliseconds(){return 1000*seconds();} }

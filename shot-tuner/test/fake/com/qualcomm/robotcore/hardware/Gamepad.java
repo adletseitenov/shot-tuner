@@ -1,0 +1,1 @@
+package com.qualcomm.robotcore.hardware; public class Gamepad { public boolean a,b,x,y,dpad_up,dpad_down,dpad_left,dpad_right,left_bumper,right_bumper; public float right_trigger,left_trigger; }

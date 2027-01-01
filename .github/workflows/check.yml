@@ -1,0 +1,29 @@
+name: check
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: 17}
+      - run: sh shot-tuner/test/run.sh
+      - name: the page in Java is the page in page.html
+        run: python3 shot-tuner/page/make.py && git diff --exit-code
+  ftc-sdk:
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: [v12.0, v11.0]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: lib}
+      - uses: actions/checkout@v4
+        with: {repository: FIRST-Tech-Challenge/FtcRobotController, ref: "${{ matrix.sdk }}", path: sdk}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: 21}
+      - run: cp -R lib/TeamCode sdk/
+      - run: cd sdk && chmod +x gradlew && ./gradlew --no-daemon :TeamCode:assembleDebug
