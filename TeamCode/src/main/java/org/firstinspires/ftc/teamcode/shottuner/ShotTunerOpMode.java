@@ -139,7 +139,7 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
         double fired = 0, manual = t.distance(), measured = Double.NaN;
         String note = "";
         double[][] stood = new double[t.spots()][];     // where the robot was at the first shot of each place
-        double[] chosen = null, spot = null, going = null;      // picked on the map; where to stand; where the robot drives now
+        double[] chosen = null, spot = null, going = null, last = null;      // picked on the map; where to stand; where the robot drives now; its pose one loop ago
         double planned = t.distance(), spotFor = Double.NaN;
         int chosenAt = 0;
         boolean gx = true, spotRed = red, spotFar = far;
@@ -163,7 +163,7 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
 
             String web = page.command();     // one button from the page per loop, same meaning as on the gamepad
             if (web == null) web = "";
-            if (web.equals("team") || web.equals("side")) { turn(web); chosen = null; }
+            if (web.equals("team") || web.equals("side")) { turn(web); chosen = null; stood = new double[t.spots()][]; }     // the old places belong to the other HIVE
 
             if (g.left_bumper && !lb) on = !on;
             if ((g.right_bumper && !rb || web.equals("next")) && !feeding) {
@@ -227,11 +227,18 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
             if (g.x && !gx && canDrive() && !feeding) {
                 if (pose == null) note = "Cannot drive: the robot does not know where it is.";
                 else if (spot == null) note = "Cannot drive: there is no place for this distance.";
+                else if (Math.min(Math.min(pose[0], pose[1]), Field.SIZE - Math.max(pose[0], pose[1])) < 3) note = "Cannot drive: the robot is off the field on the map. Check the starting pose in your code.";
                 else if (!Field.clear(pose, spot, robotSize())) note = "Cannot drive: the HIVE or a FLOWER is in the way. Go around it with the sticks.";
                 else { going = spot; note = ""; }
             }
             gx = g.x;
             if (!g.x || pose == null) going = null;
+            if (going != null && (spot == null || Math.hypot(spot[0] - going[0], spot[1] - going[1]) > .1)) { going = null; note = "Stopped: the place has changed. Press X again."; }
+            if (going != null && last != null && (Math.hypot(pose[0] - last[0], pose[1] - last[1]) > 12 || Math.cos(pose[2] - last[2]) < .5)) {
+                going = null;       // a new position: the way was checked from the old one
+                note = "Cannot drive: the robot's position jumped. Check it on the map, then press X again.";
+            }
+            last = pose;
             drive(going);
 
             target = on ? t.nextRpm() : 0;

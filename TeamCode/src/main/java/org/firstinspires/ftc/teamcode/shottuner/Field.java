@@ -45,13 +45,14 @@ public final class Field {
         return new double[]{x, y, heading};
     }
 
-    /** Is the straight way free of the HIVE and the FLOWERs, however the robot turns on it? Other robots are not seen. */
+    /** Is the straight way free of the HIVE and the FLOWERs, if the robot turns evenly on it? Other robots are not seen. */
     static boolean clear(double[] from, double[] to, double robot) {
+        double turn = Math.atan2(Math.sin(to[2] - from[2]), Math.cos(to[2] - from[2]));
         int n = (int) Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1])) + 1;
         for (int i = 0; i <= n; i++) {
             double x = from[0] + (to[0] - from[0]) * i / n, y = from[1] + (to[1] - from[1]) * i / n;
             if (Math.hypot(Math.max(0, Math.abs(x - MID) - 25), Math.max(0, Math.abs(y - MID) - 19.5)) < .71 * robot) return false;
-            for (double[] f : FLOWERS) if (Math.hypot(f[0] - x, f[1] - y) < robot / 2 + 2.6) return false;
+            for (double[] f : FLOWERS) if (gap(f, x, y, from[2] + turn * i / n, robot / 2) < 2.6) return false;       // corners, too
         }
         return true;
     }
@@ -60,11 +61,14 @@ public final class Field {
         double c = Math.cos(heading), s = Math.sin(heading), half = robot / 2, reach = half * (Math.abs(c) + Math.abs(s));
         if (x < reach || y < reach || x > SIZE - reach || y > SIZE - reach) return false;
         if (Math.abs(x - MID) < 25 + reach && Math.abs(y - MID) < 19.5 + reach) return false;       // the HIVE frame
-        for (double[] f : FLOWERS) {
-            double a = Math.abs((f[0] - x) * c + (f[1] - y) * s), b = Math.abs((f[1] - y) * c - (f[0] - x) * s);
-            if (Math.hypot(Math.max(0, a - half), Math.max(0, b - half)) < 2.6) return false;
-        }
+        for (double[] f : FLOWERS) if (gap(f, x, y, heading, half) < 2.6) return false;
         return true;
+    }
+
+    /** From the middle of a FLOWER to the robot's side. */
+    private static double gap(double[] flower, double x, double y, double heading, double half) {
+        double c = Math.cos(heading), s = Math.sin(heading), dx = flower[0] - x, dy = flower[1] - y;
+        return Math.hypot(Math.max(0, Math.abs(dx * c + dy * s) - half), Math.max(0, Math.abs(dy * c - dx * s) - half));
     }
 
     /** "tile 3 from the left, 6 from the audience, 27 cm from its left and 12 cm from its near edge". perInch: 2.54 for cm. */

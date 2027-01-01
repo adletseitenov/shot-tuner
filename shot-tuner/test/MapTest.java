@@ -5,13 +5,14 @@ import java.util.*;
 /** The field map: where to stand, the distance from the robot's own position, and driving there only while X is held. */
 public class MapTest extends Bugs {
     static class M extends R {
-        double[] at = {58, 125, -Math.PI / 2}, to; boolean auto = true; double back = 0; int drove;
+        double[] at = {35, 112, -Math.PI / 2}, to; boolean auto = true; double back = 0; int drove;
         protected double[] pose() { return at; }
         protected boolean canDrive() { return auto; }
         protected double shooterHeading() { return back; }
         protected void drive(double[] p) { to = p; if (p != null) drove++; }
     }
     static void ok(boolean b, String what) { say(what, b, ""); }
+    static boolean way(double[] a, double[] b, double size) { try { java.lang.reflect.Method m = Field.class.getDeclaredMethod("clear", double[].class, double[].class, double.class); m.setAccessible(true); return (Boolean) m.invoke(null, a, b, size); } catch (Exception e) { throw new RuntimeException(e); } }
     static double far(double[] a, double[] b) { return Math.hypot(a[0] - b[0], a[1] - b[1]); }
 
     public static void main(String[] args) {
@@ -34,7 +35,7 @@ public class MapTest extends Bugs {
         ok(Math.abs(m[0] + b[0] - Field.SIZE) < .01 && Math.abs(m[1] + b[1] - Field.SIZE) < .01, "red and blue are the same field turned around");
         ok(Field.words(new double[]{58, 125, 0}, 2.54, "cm").startsWith("tile 3 from the left, 6 from the audience, 28 cm"), "words: " + Field.words(new double[]{58, 125, 0}, 2.54, "cm"));
 
-        test("own distance", () -> { M r = new M(); start(r); shot(r); press(() -> r.gamepad1.a = true);
+        test("own distance", () -> { M r = new M(); r.at = new double[]{58, 125, -Math.PI / 2}; start(r); shot(r); press(() -> r.gamepad1.a = true);
             q.add(() -> say("distance comes from the robot's position", r.s().contains("stand at 112 cm") && r.s().contains("now 112"), r.s())); run(r); });
         test("hold to drive", () -> { M r = new M(); start(r); q.add(() -> say("does not drive by itself", r.drove == 0, "")); q.add(() -> r.gamepad1.x = true); int[] k = {0};
             r.mid = () -> { clear(r.gamepad1); r.gamepad1.x = k[0]++ > 80 && k[0] < 110; }; idle(20); q.add(() -> say("drives while X is held", r.to != null, r.s())); idle(20);
@@ -52,6 +53,21 @@ public class MapTest extends Bugs {
             q.add(() -> say("X held since INIT does not drive", r.drove == 0, "" + r.drove)); run(r); });
         test("bad position", () -> { M r = new M(); r.at = new double[]{Double.NaN, 1, 2}; start(r); q.add(() -> say("NaN position = no position", r.s().contains("stand at") && !r.s().contains("now"), r.s())); run(r); });
         test("other unit", () -> { M r = new M() { protected String unit() { return "ticks"; } }; start(r); q.add(() -> say("unknown unit: works without the map", r.s().contains("stand at") && !r.s().contains("tile"), r.s())); run(r); });
+        test("next place while driving", () -> { M r = new M(); start(r); boolean[] x = {false}, rb = {false}; r.mid = () -> { clear(r.gamepad1); r.gamepad1.x = x[0]; r.gamepad1.right_bumper = rb[0]; };
+            q.add(() -> x[0] = true); idle(4); q.add(() -> say("driving", r.to != null, r.s())); q.add(() -> rb[0] = true); idle(3); q.add(() -> say("RB while driving: does not go on to the old place", r.to == null && r.s().contains("place has changed"), r.s())); run(r); });
+        test("jump while driving", () -> { M r = new M(); start(r); boolean[] x = {false}; r.mid = () -> { clear(r.gamepad1); r.gamepad1.x = x[0]; }; q.add(() -> x[0] = true); idle(4); q.add(() -> say("driving", r.to != null, r.s()));
+            q.add(() -> r.at = new double[]{58, 15, 0}); idle(3); q.add(() -> say("position jumps behind the HIVE: stops", r.to == null && r.s().contains("jumped"), r.s())); run(r); });
+        test("turned over while driving", () -> { M r = new M(); start(r); boolean[] x = {false}; r.mid = () -> { clear(r.gamepad1); r.gamepad1.x = x[0]; }; q.add(() -> x[0] = true); idle(4);
+            q.add(() -> r.at = new double[]{35, 112, Math.PI / 2}); idle(3); q.add(() -> say("heading jumps: stops", r.to == null, r.s())); run(r); });
+        test("off the field", () -> { M r = new M(); r.at = new double[]{-12, 50, 0}; start(r); boolean[] x = {false}; r.mid = () -> { clear(r.gamepad1); r.gamepad1.x = x[0]; }; q.add(() -> x[0] = true); idle(4);
+            q.add(() -> say("zero in the middle of the field: does not drive", r.to == null && r.s().contains("off the field"), r.s())); run(r); });
+        test("other HIVE after a shot", () -> { M r = new M() { protected double distance() { return 130; } }; r.web = true; start(r); shot(r); idle(70); shot(r);
+            q.add(() -> { try (java.net.Socket c = new java.net.Socket("127.0.0.1", Integer.parseInt(r.s().replaceAll("(?s).*192.168.43.1:(\\d+).*", "$1")))) { c.getOutputStream().write("POST /do/team HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Shot-Tuner: 1\r\n\r\n".getBytes("US-ASCII")); new Scanner(c.getInputStream()).useDelimiter("\\A").next(); } catch (Exception e) { throw new RuntimeException(e); } }); idle(5); json(r);
+            q.add(() -> { double sx = Double.parseDouble(json.replaceAll("(?s).*\"spot\":\\[([0-9.]+),.*", "$1")); say("the place moves to the blue HIVE", json.contains("\"red\":false") && sx > Field.SIZE / 2, "x " + sx); });
+            press(() -> r.gamepad1.a = true); idle(10); json(r); q.add(() -> say("the answer keeps the distance of the shot", json.contains("\"log\":[[130.000,"), json)); run(r); });
+        ok(way(new double[]{20, 126.5, 0}, new double[]{60, 126.5, 0}, 18) && !way(new double[]{20, 126.5, 0}, new double[]{60, 126.5, Math.PI / 2}, 18), "past a FLOWER: straight yes, turning no (a corner hits it)");
+        ok(!way(new double[]{58, 125, -Math.PI / 2}, Field.spot(137 / 2.54, Field.goal(true, true), true, 18), 18), "18 inch robot to the first place: its corner goes 1.2 in into a FLOWER");
+        for (boolean away : new boolean[]{true, false}) for (double size : new double[]{14, 16, 18}) for (double d = 24; d < 85; d++) { double[] p = Field.spot(d, Field.goal(true, away), away, size); if (p != null && !way(new double[]{70.75, away ? 110 : 31.5, p[2]}, p, size) && !way(new double[]{p[0], p[1] + (away ? -3 : 3), p[2]}, p, size)) ok(false, "cannot drive to its own place at " + d + " in, robot " + size); }
         if (bugs > 0) { System.out.println(bugs + " bugs"); System.exit(1); }
         System.out.println("ok, " + checks + " map checks");
         System.exit(0);
