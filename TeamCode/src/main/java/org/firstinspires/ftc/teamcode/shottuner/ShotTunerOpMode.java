@@ -70,8 +70,8 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
     protected String unit() { return "cm"; }
     /** File name, if the robot has more than one table. */
     protected String tableName() { return "shooter"; }
-    /** The web page. At an event robots may not send such data over Wi-Fi: check the manual and return false. */
-    protected boolean webPage() { return true; }
+    /** The web page. At an event robots may not send such data over Wi-Fi: check the manual and set ShotLauncher.ON = false. */
+    protected boolean webPage() { return ShotLauncher.ON; }
     /**
      * true = the page may start the program, spin the flywheel, shoot and drive, and it has a STOP button. When the phone
      * that does it loses the connection, the flywheel and the drive stop.

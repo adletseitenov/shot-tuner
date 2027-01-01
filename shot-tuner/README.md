@@ -8,17 +8,22 @@ Made by FTC team 24690 Tailwind. [На русском](README.ru.md)
 
 **You need:** an Android Studio project, an encoder on the flywheel motor, and a flywheel that holds the speed you set.
 
-## Install
+## Start
 
-1. Download the [zip](https://github.com/adletseitenov/shot-tuner/releases/latest/download/shot-tuner.zip) and unpack it into the root of your FtcRobotController project, so that its `TeamCode` folder merges with yours.
-2. Open `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/shottuner/SimpleShotTuner.java` and enter:
-   - the motor names from your robot configuration;
-   - `TICKS_PER_REV`, encoder ticks per turn of the **flywheel**. goBILDA 6000 rpm motor, direct: `28`. Flywheel turns 1.5 times faster than the motor: `28 / 1.5`;
-   - `maxRpm()`, the rpm your flywheel really reaches at full power.
-3. Get a start table:
-   - **from the [website](https://tailwind-hive-shot.vercel.app).** Enter your own robot there first, or you will copy our robot's numbers. Then press "Copy the table for Shot Tuner" near the bottom and **replace** the `return` line in `startTable()` with it;
-   - **or your own.** If you only have a guess, enter your nearest and farthest distance with the same rpm.
-4. Load the code. **Shot Tuner** is in the TeleOp list.
+No code needed for one or two flywheel motors and feeding by a servo, a continuous servo or a motor.
+
+1. Download the [zip](https://github.com/adletseitenov/shot-tuner/releases/latest/download/shot-tuner.zip), unpack it into the root of your FtcRobotController project, so that its `TeamCode` folder merges with yours, and load the code onto the robot.
+2. Work out a start table on the [website](https://tailwind-hive-shot.vercel.app) while you still have internet. Enter your own robot there first, or you will copy our robot's numbers. Then press "Copy the table for Shot Tuner". Only have a guess? Enter your nearest and farthest distance with the same rpm.
+3. Connect the Driver Station as usual. Connect a laptop to the robot's Wi-Fi and open `http://192.168.43.1:24690` (on an Android phone as Robot Controller: `http://192.168.49.1:24690`).
+4. Press "Start tuning the shooter" and fill in the form: the motors are chosen from your robot configuration. The robot remembers it.
+5. Press Start. The first time the page checks the motors: it turns the flywheel slowly, sees whether the speed is measured and whether two motors work against each other, and asks you which way the wheel turned.
+6. Then the page tells you what to do: put the robot on the place, start the flywheel, Shoot, answer. At the end save and copy the table.
+
+The page opens by itself whenever no program is running, and closes as soon as any program starts. Everything can also be done from the Driver Station and the gamepad.
+
+## Your own shooter in code
+
+For a shooter that the form cannot describe (a gate, several steps, your own class): open `SimpleShotTuner.java`, remove `@Disabled` and enter the motors, `TICKS_PER_REV` (encoder ticks per turn of the **flywheel**), `maxRpm()` and the start table. It appears as **Shot Tuner (code)**. There the page only shows things and takes answers, and you shoot with the gamepad. To allow the buttons on the page too, return `true` from `fromPage()`.
 
 <details><summary>Two motors, a servo, your own shooter class, odometry, inches</summary>
 
@@ -57,13 +62,13 @@ protected double[] pose() {
 }
 ```
 
-- **Pedro Pathing 3:** copy `examples/PedroShotTuner.java` next to your code. It also lets you drive with the sticks, and while you hold X (□) the robot drives to the place by itself.
+- **Pedro Pathing 3:** copy `examples/PedroShotTuner.java` next to your code: it uses your `Constants`. Put the robot on `START` before you begin. On the page choose **Shot Tuner + Pedro**. The sticks drive it, and while you hold the button on the page or X (□) the robot drives to the place by itself.
 - **Pedro 2:** `follower.getPose().getX()`, `getY()`, `getHeading()`.
 - **Road Runner, Pinpoint and others:** 0, 0 must be the corner on the left, as seen from the audience, x to the right, y away from the audience. If your zero is in the middle of the field and the axes point the same way, add 70.75 to both.
 
 Before START check that the robot on the map is where it really stands. If not, the starting pose in your code is wrong.
 
-**Driving by itself** is off until you fill in `drive()` and `canDrive()`. It works only while X is held and stops when you let go. It refuses to go through the HIVE or a FLOWER, but it does not see people and other robots: stay ready to let go.
+**Driving by itself** is off until you fill in `drive()` and `canDrive()`. It works only while X or the button on the page is held and stops when you let go. It refuses to go through the HIVE or a FLOWER, but it does not see people and other robots: stay ready to let go.
 
 Shooter not at the front? `shooterHeading()` returns 180 for the back. Robot size for the map: `robotSize()`, 18 inches by default.
 
@@ -75,11 +80,16 @@ Tuning with a tape measure, but the robot works out the distance in a match? Put
 
 ## Safety
 
-The flywheel spins only after START and LB. Wear safety glasses, keep hands away.
+The page can move the robot, so:
+
+- before you press Start, everybody steps away and puts on safety glasses. Stop the flywheel and wait until it stands still before you load a ball;
+- STOP is always on the screen, and on a laptop it is also the space bar. Somebody still holds the Driver Station: its STOP works even without the page;
+- if the laptop or phone that started the flywheel disappears, the flywheel stops in about 1.5 seconds and driving in less than half a second;
+- **at an event** set `ON = false` in `ShotLauncher.java`: then no page is opened at all.
 
 ## Tuning
 
-**The web page is easier.** Connect a phone or laptop to the robot's Wi-Fi and open the address on the screen, usually `http://192.168.43.1:24690`. The page shows what to do now, the field map, the answers, a graph and the line to copy. It cannot shoot, spin the flywheel or drive. It uses its own port, so FTC Dashboard, Panels and Limelight keep working. Turn it off at events: make `webPage()` return `false`.
+On the page just follow the line at the top. On a laptop the keys 1, 2, 3 are short, scored, long. The page has its own port, so FTC Dashboard, Panels and Limelight keep working. Below is the same with the gamepad.
 
 Before START choose the mode with X or on the page. B chooses the red or blue HIVE, A its side: take the one the raised cell faces. Y chooses the start table: saved on the robot, from your code, or last time's if you forgot to save.
 
@@ -137,7 +147,7 @@ flywheel.setVelocity(rpm * TICKS_PER_REV / 60);
 ## If it does not work
 
 - **The flywheel stops by itself.** No speed is measured: check the encoder cable and the motor direction.
-- **No READY.** The flywheel does not reach the target. Check `TICKS_PER_REV`, `maxRpm()` and the motor's PIDF.
+- **No READY.** The flywheel does not reach the target. Check the encoder ticks, the gear ratio, the top speed and the motor's PIDF.
 - **The same rpm sometimes scores and sometimes misses.** A table cannot fix that, look at the mechanism.
 - **Balls go sideways.** That is aiming, not rpm.
 - **Hood angle** is not tuned.
@@ -159,4 +169,4 @@ Table still scoring well? Leave it. TRIM makes a good table about 1 point worse 
 
 ## Try it without a robot
 
-`sh shot-tuner/test/run.sh Demo` starts a pretend robot and prints the page address; `Demo hand` is a robot that is moved by hand, `Demo none` one without localization. Without `Demo` it runs the tests. Needs JDK 17 or newer; on Windows use Git Bash.
+`sh shot-tuner/test/run.sh Demo` starts a pretend robot and prints the page address; `Demo hand` is a robot that is moved by hand, `Demo none` one without localization. `Stand` is a robot with motors for the whole way with no code. Without a word after it, it runs the tests. Needs JDK 17 or newer; on Windows use Git Bash.

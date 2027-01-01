@@ -22,7 +22,7 @@ import java.util.List;
  * As soon as any program runs, in a match too, this page is closed. It starts only programs named "Shot Tuner...".
  */
 public final class ShotLauncher {
-    /** At an event robots may not offer such a page: set this to false, and webPage() in your tuner too. */
+    /** At an event robots may not offer such a page: set this to false and no page is opened at all. */
     public static boolean ON = true;
 
     private static volatile OpModeManagerImpl manager;
