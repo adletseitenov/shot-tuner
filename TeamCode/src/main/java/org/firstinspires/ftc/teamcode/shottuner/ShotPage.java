@@ -6,6 +6,7 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
@@ -24,11 +25,14 @@ import java.util.concurrent.TimeUnit;
  * Taken by others on a robot: 5555 ADB; 5800-5819 Limelight and its Panels proxy; 8000 FTC Dashboard; 8001, 8002 Panels;
  * 8080, 8081 the Robot Controller app (also serves /dash and /as); 10158, 12649 Pedro AutoTune; 20884 UDP Driver Station.
  * Free ports that Android hands out by itself start at 32768. If our port is taken it tries the next ones, and if
- * nothing works the program goes on without the page. The page can only send answers; it cannot spin the flywheel, shoot or drive.
+ * nothing works the program goes on without the page.
+ * The page can spin the flywheel, shoot and drive only if the program allows it: see fromPage(). Then the robot listens to
+ * the phone that pressed last, and stops when that phone is gone.
  */
 final class ShotPage {
     static final int PORT = 24690, TRIES = 5;
     private static final List<String> COMMANDS = Arrays.asList("hit", "short", "long", "undo", "next", "save", "closer", "farther", "team", "side", "auto", "full", "trim");
+    private static final List<String> POWER = Arrays.asList("go", "flyon", "flyoff", "shoot", "spin", "yes", "no", "feedtest", "recheck");
 
     private final Queue<String> commands = new ArrayBlockingQueue<>(16);
     private static final int MS_PER_REQUEST = 2000;
@@ -37,12 +41,27 @@ final class ShotPage {
     private final Set<Socket> clients = ConcurrentHashMap.newKeySet();
     private volatile String state = "{}";
     private volatile long asked = System.nanoTime() - 3_600_000_000_000L;
+    private volatile String boss = "";      // the phone that pressed last
+    private volatile long bossSeen, heldUntil;
+    private volatile boolean stop;
+    private boolean power;
     private ServerSocket server;
     private ExecutorService workers;
 
-    /** Never throws. */
+    /** The page may spin, shoot and drive. Call it before open(). */
+    void allowPower() { power = true; }
+
+    /** Never throws. Waits a moment for the usual port: ShotLauncher is just closing its page there. */
     void open() {
-        for (int p = PORT; p < PORT + TRIES && server == null; p++) {
+        for (int i = 0; i < 8 && server == null; i++) {
+            open(1);
+            if (server == null) try { Thread.sleep(100); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return; }
+        }
+        if (server == null) open(TRIES);
+    }
+
+    void open(int ports) {
+        for (int p = PORT; p < PORT + ports && server == null; p++) {
             try {
                 server = new ServerSocket(p, 8);
             } catch (IOException | RuntimeException e) {
@@ -77,6 +96,23 @@ final class ShotPage {
     /** The next button pressed on the page, or null. */
     String command() { return commands.poll(); }
 
+    /** STOP was pressed on the page. */
+    boolean stopped() { return stop; }
+    /** Is the phone that pressed last still there? */
+    boolean present() { return System.nanoTime() - bossSeen < 1_500_000_000L; }
+    /** The button "drive" is held right now. */
+    boolean holding() { return System.nanoTime() - heldUntil < 0; }
+
+    static String quote(String s) {
+        StringBuilder b = new StringBuilder("\"");
+        for (char c : s.toCharArray()) {
+            if (c == '"' || c == '\\') b.append('\\').append(c);
+            else if (c < ' ' || c == '<') b.append(String.format("\\u%04x", (int) c));
+            else b.append(c);
+        }
+        return b.append('"').toString();
+    }
+
     void close() {
         if (server == null) return;
         try { server.close(); } catch (IOException ignored) { }
@@ -94,17 +130,39 @@ final class ShotPage {
             if (line == null) return;
             String[] q = line.split(" ");
             boolean ours = false, host = false;
+            String who = "";
             String h;
             for (int i = 0; i < 60 && (h = line(in, end)) != null && !h.isEmpty(); i++) {
-                if (h.regionMatches(true, 0, "X-Shot-Tuner:", 0, 13)) ours = true;   // other web sites cannot send this header
+                if (h.regionMatches(true, 0, "X-Shot-Tuner:", 0, 13)) { ours = true; who = h.substring(13).trim(); }   // other web sites cannot send this header
                 if (h.regionMatches(true, 0, "Host:", 0, 5)) host = h.substring(5).trim().matches(OUR_HOST);
             }
             String path = q.length > 1 ? q[1] : "";
             if (!host) send(c, "403 Forbidden", "text/plain", "open the page by its number address");
             else if (q[0].equals("GET") && path.equals("/")) send(c, "200 OK", "text/html", ShotPageHtml.TEXT);
-            else if (q[0].equals("GET") && path.equals("/state")) {
+            else if (q[0].equals("GET") && path.startsWith("/state")) {
                 asked = System.nanoTime();
+                if (!boss.isEmpty() && path.equals("/state/" + boss)) bossSeen = asked;
                 send(c, "200 OK", "application/json", state);
+            } else if (power && q[0].equals("POST") && path.equals("/do/stop")) {
+                if (ours) stop = true;
+                send(c, ours ? "200 OK" : "403 Forbidden", "text/plain", ours ? "ok" : "no");
+            } else if (power && q[0].equals("POST") && (path.equals("/do/hold") || path.equals("/do/release"))) {
+                if (ours) {
+                    boss(who);
+                    heldUntil = System.nanoTime() + (path.equals("/do/hold") ? 400_000_000L : 0);
+                }
+                send(c, ours ? "200 OK" : "403 Forbidden", "text/plain", ours ? "ok" : "no");
+            } else if (power && q[0].equals("POST") && path.startsWith("/do/") && POWER.contains(path.substring(4))) {
+                if (ours) boss(who);
+                boolean ok = ours && commands.offer(path.substring(4));
+                send(c, ok ? "200 OK" : "403 Forbidden", "text/plain", ok ? "ok" : "no");
+            } else if (q[0].equals("POST") && path.matches("/do/open/\\d{1,2}")) {
+                boolean ok = ours && commands.offer("open " + path.substring(9));
+                send(c, ok ? "200 OK" : "403 Forbidden", "text/plain", ok ? "ok" : "no");
+            } else if (q[0].equals("POST") && path.matches("/do/set/[a-z0-9]{1,8}/.*")) {       // one field of the form
+                int k = path.indexOf('/', 8);
+                boolean ok = ours && commands.offer("set " + path.substring(8, k) + " " + URLDecoder.decode(path.substring(k + 1), "UTF-8"));
+                send(c, ok ? "200 OK" : "403 Forbidden", "text/plain", ok ? "ok" : "no");
             } else if (q[0].equals("POST") && path.startsWith("/do/") && COMMANDS.contains(path.substring(4))) {
                 boolean ok = ours && commands.offer(path.substring(4));
                 send(c, ok ? "200 OK" : "403 Forbidden", "text/plain", ok ? "ok" : "no");
@@ -117,6 +175,11 @@ final class ShotPage {
         } finally {
             shut(c);
         }
+    }
+
+    private void boss(String who) {
+        boss = who;
+        bossSeen = System.nanoTime();
     }
 
     private static String line(BufferedReader in, long end) throws IOException {

@@ -1,13 +1,18 @@
 package org.firstinspires.ftc.teamcode.shottuner;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
-/** Example for one flywheel motor and one feeding motor. Change the names and numbers to yours. */
-@TeleOp(name = "Shot Tuner", group = "tuning")
+/**
+ * For a shooter that the form on the page cannot describe: write it in code. This example has one flywheel motor and one
+ * feeding motor. Change the names and numbers to yours and remove @Disabled.
+ */
+@Disabled
+@TeleOp(name = "Shot Tuner (code)", group = "tuning")
 public class SimpleShotTuner extends ShotTunerOpMode {
     // Encoder ticks per turn of the FLYWHEEL = motor ticks per turn * motor turns / flywheel turns.
     // goBILDA 6000 rpm motor: 28 at 1:1, 28 / 1.5 when the flywheel turns 1.5 times faster than the motor.

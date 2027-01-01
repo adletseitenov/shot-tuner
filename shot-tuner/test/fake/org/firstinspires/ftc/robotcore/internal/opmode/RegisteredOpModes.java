@@ -1,0 +1,1 @@
+package org.firstinspires.ftc.robotcore.internal.opmode; import java.util.*; public class RegisteredOpModes { public static List<OpModeMeta> all = new ArrayList<>(); static RegisteredOpModes one = new RegisteredOpModes(); public static RegisteredOpModes getInstance() { return one; } public List<OpModeMeta> getOpModes() { return all; } }

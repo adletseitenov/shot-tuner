@@ -1,1 +1,1 @@
-package org.firstinspires.ftc.robotcore.internal.system; public class AppUtil { public static java.io.File FIRST_FOLDER = new java.io.File(System.getProperty("java.io.tmpdir"), "shot-tuner-test-"+System.nanoTime()); }
+package org.firstinspires.ftc.robotcore.internal.system; public class AppUtil { public static java.io.File FIRST_FOLDER = new java.io.File(System.getProperty("java.io.tmpdir"), "shot-tuner-test-"+System.nanoTime()); public static AppUtil getInstance() { return new AppUtil(); } public android.app.Activity getRootActivity() { return null; } }
