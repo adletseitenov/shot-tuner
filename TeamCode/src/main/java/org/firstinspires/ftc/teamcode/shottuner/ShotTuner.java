@@ -7,14 +7,14 @@ import java.util.TreeMap;
 /**
  * Tells the driver where to stand and what rpm to try, and builds the table. No FTC classes here, so it runs on a PC.
  *
- * FULL: a few distances, about 5 shots at each. For a new shooter.
- * TRIM: one distance, about 5 shots; the whole table is moved by the same percentage. For a table that used to work.
+ * FULL: 4 distances, 20 shots. For a new shooter.
+ * TRIM: 2 distances, one far and one near, 12 shots. For a table that used to work.
+ * Between the distances the correction (in percent) changes evenly; outside them it stays the same.
  */
 public class ShotTuner {
     public enum Mode { TRIM, FULL }
 
-    public static final int SHOTS = 5;      // per distance
-    public static final int SPOTS = 4;      // distances in FULL
+    private static final int[] SHOTS = {7, 5, 4, 4};    // the first place needs the most: later ones start from what it found
 
     public final Mode mode;
     private final ShotTable start;
@@ -30,13 +30,10 @@ public class ShotTuner {
         this.start = start;
         this.maxRpm = maxRpm;
         double lo = start.min(), span = start.max() - lo;
-        if (mode == Mode.TRIM || span <= 0) plan = new double[]{lo + span / 2};
-        else {
-            // closer together near the goal, where the rpm changes fastest; middle first, where the start table is safest
-            double[] share = {.54, 1, .19, 0};
-            plan = new double[SPOTS];
-            for (int i = 0; i < SPOTS; i++) plan[i] = lo + span * (.03 + .97 * share[i]);
-        }
+        // FULL: closer together near the goal, where the rpm changes fastest; middle first, where the start table is safest
+        double[] share = span <= 0 ? new double[]{0} : mode == Mode.TRIM ? new double[]{.85, .2} : new double[]{.55, 1, .21, .03};
+        plan = new double[share.length];
+        for (int i = 0; i < plan.length; i++) plan[i] = round(lo + span * share[i]);
         think();
     }
 
@@ -45,6 +42,8 @@ public class ShotTuner {
     /** Where to stand now. */
     public double distance() { return done.containsKey(at) ? done.get(at).distance : plan[at]; }
     public int shots() { return done.containsKey(at) ? done.get(at).shots() : 0; }
+    /** How many shots this place needs. */
+    public int need() { return SHOTS[at]; }
     public int totalShots() { return history.size(); }
     List<double[]> log() {
         List<double[]> l = new ArrayList<>();
@@ -56,19 +55,37 @@ public class ShotTuner {
     /** Best rpm known for this distance. */
     public double bestRpm() { return best; }
     public double doubt() { return done.containsKey(at) ? done.get(at).doubt() : 1; }
-    public boolean spotDone() { return shots() >= SHOTS; }
+    public boolean spotDone() { return shots() >= need(); }
     public boolean allDone() {
-        for (int i = 0; i < plan.length; i++) if (!done.containsKey(i) || done.get(i).shots() < SHOTS) return false;
+        for (int i = 0; i < plan.length; i++) if (!done.containsKey(i) || done.get(i).shots() < SHOTS[i]) return false;
         return true;
+    }
+
+    /** True when a finished TRIM found that the start table scores about as well as the corrected one. */
+    public boolean tableFine() {
+        if (mode != Mode.TRIM || !allDone()) return false;
+        for (Spot s : done.values()) if (s.chance(s.best()) - s.chance(start.rpm(s.distance)) > .04) return false;
+        return true;
+    }
+
+    /** True when at least 2 answers cannot be right together: wrong buttons, or the same rpm does not give the same shot. */
+    public boolean inconsistent() {
+        int bad = 0;
+        for (Spot s : done.values()) bad += s.contradictions();
+        return bad >= 2;
     }
 
     /** Moves the current spot, before the first shot there, to where the robot really stands. */
     public void standAt(double distance) {
         if (done.containsKey(at) || !(distance > 0) || Double.isInfinite(distance)) return;
-        if (Math.abs(plan[at] - distance) < 1e-9) return;
+        distance = round(distance);
+        if (distance <= 0 || plan[at] == distance) return;
         plan[at] = distance;
         think();
     }
+
+    /** 60.0004 and 60 would be two rows in the table. */
+    private static double round(double d) { return Math.rint(d * 1000) / 1000; }
 
     public void record(double rpm, Spot.Result r) {
         if (!(rpm > 0)) return;
@@ -115,8 +132,8 @@ public class ShotTuner {
     private Spot fresh() {
         double[][] f = factors(at);
         double d = plan[at];
-        return f[0].length == 0 ? new Spot(d, start.rpm(d), 1, mode == Mode.TRIM ? .06 : .12)
-                : new Spot(d, start.rpm(d), ShotTable.line(f[0], f[1], d), .07);
+        boolean first = f[0].length == 0, trim = mode == Mode.TRIM;
+        return new Spot(d, start.rpm(d), first ? 1 : ShotTable.line(f[0], f[1], d), trim ? first ? .1 : .07 : first ? .2 : .1, trim ? .3 : 0);
     }
 
     private void think() {

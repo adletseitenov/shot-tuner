@@ -18,7 +18,7 @@ public class Spot {
     private static final double[] VARY = {.008, .015, .03};                  // shot-to-shot variation, share of rpm
     private static final double[] VARY_P = {.25, .5, .25};
     private static final double WRONG = .03;                                 // chance that a given wrong button was pressed
-    private static final double STEP = .005;
+    private static final double STEP = .01;
 
     public final double distance;
     private final double base;              // rpm of the start table here
@@ -28,16 +28,20 @@ public class Spot {
     private final List<double[]> shots = new ArrayList<>();
 
     /** @param guess expected correction (1 = the table is right), @param doubt how far off it may easily be (0.1 = 10 %) */
-    public Spot(double distance, double base, double guess, double doubt) {
+    public Spot(double distance, double base, double guess, double doubt) { this(distance, base, guess, doubt, 0); }
+
+    /** @param trust extra belief that the guess is already right to 1 %, so that a good table is not spoiled by one odd shot; 0 = none */
+    public Spot(double distance, double base, double guess, double doubt, double trust) {
         this.distance = distance;
         this.base = base;
-        int n = 2 * (int) Math.ceil(Math.max(.25, 3.5 * doubt) / STEP) + 1;
+        int n = 2 * (int) Math.ceil(Math.max(.25, 2.5 * doubt) / STEP) + 1;
         middle = new double[n];
         prior = new double[n * HALF.length * VARY.length];
         for (int i = 0; i < n; i++) {
             middle[i] = guess * (1 + (i - n / 2) * STEP);
-            double z = (middle[i] / guess - 1) / doubt;
-            double p = Math.exp(-z * z / 2) + .03 / (1 + z * z);    // small tail: a surprise is possible
+            double off = middle[i] / guess - 1, z = off / doubt, y = off / .01;
+            double p = Math.exp(-z * z / 2) + .03 / (1 + z * z)     // small tail: a surprise is possible
+                    + trust * doubt / .01 * Math.exp(-y * y / 2);
             for (int h = 0; h < HALF.length; h++)
                 for (int v = 0; v < VARY.length; v++) prior[at(i, h, v)] = p * HALF_P[h] * VARY_P[v];
         }
@@ -70,14 +74,14 @@ public class Spot {
     public double next() {
         double[] c = stats();
         double reach = 2 * Math.sqrt(c[1] * c[1] + .0009), bestV = -1, best = c[0];
-        for (int g = -14; g <= 14; g++) {
-            double x = c[0] + reach * g / 14, v = 0;
+        for (int g = -7; g <= 7; g++) {
+            double x = c[0] + reach * g / 7, v = 0;
             double[] sw = new double[3], sx = new double[3];
             for (int i = 0; i < middle.length; i++)
                 for (int h = 0; h < HALF.length; h++)
                     for (int k = 0; k < VARY.length; k++) {
                         double p = w[at(i, h, k)];
-                        if (p < 1e-9) continue;
+                        if (p < 1e-6) continue;    // too unlikely to matter, saves time
                         double a = p * chance(i, h, k, x, 1), b = p * chance(i, h, k, x, 2), hit = p - a - b;
                         sw[0] += hit; sw[1] += a; sw[2] += b;
                         sx[0] += hit * middle[i]; sx[1] += a * middle[i]; sx[2] += b * middle[i];
@@ -92,8 +96,8 @@ public class Spot {
     public double best() {
         double[] c = stats();
         double bestP = -1, best = c[0];
-        for (int g = -12; g <= 12; g++) {
-            double x = c[0] + (c[1] + .01) * g / 8, p = hit(x);
+        for (int g = -8; g <= 8; g++) {
+            double x = c[0] + (c[1] + .01) * g / 6, p = hit(x);
             if (p > bestP + 1e-9) { bestP = p; best = x; }
         }
         return best * base;
@@ -105,8 +109,21 @@ public class Spot {
     /** Expected share of scored balls at this rpm. */
     public double chance(double rpm) { return hit(rpm / base); }
 
-    /** How sure we are about the middle, as a share of rpm (0.02 = about 2 %). */
+    /** How sure we are about the middle, as a share of rpm. The error is below this about 2 times in 3, below twice this 9 in 10. */
     public double doubt() { return stats()[1]; }
+
+    /** The fewest answers that must be wrong, because no window [a, b] fits all of them. */
+    public int contradictions() {
+        int least = shots.size();
+        for (double[] a : shots)
+            for (double[] b : shots) {
+                if (a[0] > b[0]) continue;
+                int bad = 0;
+                for (double[] s : shots) if (s[1] == 1 ? s[0] > a[0] : s[1] == 2 ? s[0] < b[0] : s[0] < a[0] || s[0] > b[0]) bad++;
+                least = Math.min(least, bad);
+            }
+        return least;
+    }
 
     private double hit(double x) {
         double p = 0;
@@ -114,7 +131,7 @@ public class Spot {
             for (int h = 0; h < HALF.length; h++)
                 for (int k = 0; k < VARY.length; k++) {
                     double q = w[at(i, h, k)];
-                    if (q > 1e-9) p += q * Math.max(0, 1 - bell((middle[i] * (1 - HALF[h]) - x) / (VARY[k] * middle[i]))
+                    if (q > 1e-6) p += q * Math.max(0, 1 - bell((middle[i] * (1 - HALF[h]) - x) / (VARY[k] * middle[i]))
                             - bell((x - middle[i] * (1 + HALF[h])) / (VARY[k] * middle[i])));
                 }
         return p;

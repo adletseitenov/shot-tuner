@@ -4,80 +4,140 @@ Helps you build the table "distance → flywheel rpm". You shoot and press "scor
 
 Made by FTC team 24690 Tailwind. [На русском](README.ru.md)
 
-> **Status: beta.** Checked on a PC and in simulation. Real-robot testing is still under way, so try it at practice first.
+> **Status: beta.** Checked on a PC and in simulation, not yet on a real robot. Try it at practice first.
 
-## Two modes
+**You need:** an Android Studio project, an encoder on the flywheel motor, and a flywheel that holds the speed you set.
+
+## Install
+
+1. Download the [zip](https://tailwind-hive-shot.vercel.app/shot-tuner.zip) and unpack it into the root of your FtcRobotController project, so that its `TeamCode` folder merges with yours.
+2. Open `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/shottuner/SimpleShotTuner.java` and enter:
+   - the motor names from your robot configuration;
+   - `TICKS_PER_REV`, encoder ticks per turn of the **flywheel**. goBILDA 6000 rpm motor, direct: `28`. Flywheel turns 1.5 times faster than the motor: `28 / 1.5`;
+   - `maxRpm()`, the rpm your flywheel really reaches at full power.
+3. Get a start table:
+   - **from the [website](https://tailwind-hive-shot.vercel.app).** Enter your own robot there first, or you will copy our robot's numbers. Then press "Copy the table for Shot Tuner" near the bottom and **replace** the `return` line in `startTable()` with it;
+   - **or your own.** If you only have a guess, enter your nearest and farthest distance with the same rpm.
+4. Load the code. **Shot Tuner** is in the TeleOp list.
+
+<details><summary>Two motors, a servo, your own shooter class, odometry, inches</summary>
+
+Change the methods in `SimpleShotTuner.java`:
+
+```java
+// Two motors: reverse one in setup(), set the speed of both in setRpm()
+right.setDirection(DcMotorSimple.Direction.REVERSE);
+
+// A servo pushes one ball
+protected void feed(boolean on) { pusher.setPosition(on ? PUSH : BACK); }
+
+// Your own class that works in ticks per second
+protected void setRpm(double rpm) { shooter.setTarget(rpm * TICKS_PER_REV / 60); shooter.update(); }
+protected double rpm() { return shooter.getVelocity() * 60 / TICKS_PER_REV; }
+
+// Distance from Pedro Pathing, in inches. Create the follower and set the starting pose in setup()
+protected double distance() {
+    follower.update();
+    return Math.hypot(GOAL_X - follower.getPose().getX(), GOAL_Y - follower.getPose().getY());
+}
+protected String unit() { return "in"; }
+protected double distanceStep() { return 2; }
+```
+
+Already have an InterpLUT? Put its numbers into `startTable()`. If they are in ticks per second: rpm = ticks × 60 / `TICKS_PER_REV`.
+
+Feeding with a gate: see `examples/TailwindShotTuner.java`. It is for reading only and does not compile without our robot's classes.
+</details>
+
+## How to measure distance
+
+Along the floor, always between the same two points, both when tuning and in a match. In a table from the website that is from the shooter axis to a point in front of the HIVE centre, 25 cm (10 in) from the field centre line.
+
+Tuning with a tape measure, but the robot works out the distance in a match? Put it in two places and compare the numbers.
+
+## Tuning
+
+Before START choose the mode with X. Y chooses the start table: saved on the robot, from your code, or last time's if you forgot to save.
 
 | Mode | When | How much |
 |---|---|---|
-| **TRIM** | The table was good but the robot started missing: a repair, another battery, worn balls | 1 place, 5 shots |
 | **FULL** | You have no table yet | 4 places, 20 shots |
-
-## Install in Android Studio
-
-1. Unzip into the root of your FtcRobotController project. It adds `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/shottuner`.
-2. Open `SimpleShotTuner.java` and enter your motor names and the encoder ticks per turn of the **flywheel**.
-3. Get a start table from the [simulator](https://tailwind-hive-shot.vercel.app): press "Copy the table for Shot Tuner" near the bottom and paste the line into `startTable()`.
-4. Load the code and run **Shot Tuner**.
-
-If your feeding is more than one motor (a gate, your own controller), see `examples/TailwindShotTuner.java`.
-
-## How to use it
+| **TRIM** | The table was good but the robot started missing | 2 places, 12 shots, the whole table moves |
 
 Gamepad 1, PlayStation names in brackets:
 
 | Button | Action |
 |---|---|
-| X (□) before START | choose TRIM or FULL |
 | LB (L1) | flywheel on or off |
-| RT (R2) | shoot, only when the screen says READY |
+| RT (R2) | shoot, when the screen says READY |
 | A (✕) | it scored |
 | D-pad down / up | too short / too long |
 | B (○) | undo the last answer |
-| D-pad left / right | distance, if the robot does not know it |
-| RB (R1) | next place |
+| D-pad left / right | change the distance, only before the first answer at this place |
+| RB (R1) | next place; after the last one it returns to places you skipped |
 | Y (△) | save the table on the robot |
 
-1. Put the robot at the distance on the screen. Cannot stand exactly there? Enter yours before the first shot.
-2. Shoot one ball at a time and answer after each.
-3. After 5 shots press RB and move. TRIM has only one place.
-4. Press Y at the end, and copy the line from the screen into your code, so the table survives a new hub.
+1. Put the robot at the distance on the screen. Cannot stand exactly there? Enter yours before the first answer.
+2. Press LB and wait for READY. Hold RT until **one** ball leaves, then let go.
+3. Answer and shoot again. The rpm will jump and some balls will miss: that is how the program finds the limits. The best number so far is `Best rpm here`.
+4. When the screen says DONE, press RB and move.
+5. Press Y at the end and copy the `new ShotTable(...)` line into your code.
 
-Ball went sideways? Press nothing. That is aiming, not rpm.
+**The web page is easier.** Connect a phone or laptop to the robot's Wi-Fi and open the address on the screen, usually `http://192.168.43.1:24690`. It has the same answers, a graph and the line to copy. It cannot shoot or spin the flywheel. It uses its own port, so FTC Dashboard, Panels and Limelight keep working. Turn it off at events: make `webPage()` return `false`.
 
-**Always measure distance the same way**, exactly as your match code does.
+### What to answer
+
+| What happened | Answer |
+|---|---|
+| Fell early, hit the near or lower edge | short |
+| Flew over, hit the far or upper edge | long |
+| Went in and bounced out | by the wall it bounced off: far is "long", near is "short" |
+| Went sideways, or you are not sure | nothing, shoot again |
+| Several balls flew | only about the first: the others fly at a lower rpm |
 
 ## In your match code
 
+The same for TeleOp and autonomous:
+
 ```java
+import org.firstinspires.ftc.teamcode.shottuner.*;
+
+static final ShotTable MY_TABLE = new ShotTable(...);           // the line you copied
+
 ShotTable table = ShotTunerOpMode.saved("shooter", MY_TABLE);   // once, in init
 double rpm = table.rpm(distance);                               // every loop
+flywheel.setVelocity(rpm * TICKS_PER_REV / 60);
 ```
 
-`MY_TABLE` is the line you copied from the screen. It is used when the robot has no saved file.
+**The file on the robot wins over the code.** While it exists, new numbers in `MY_TABLE` and `startTable()` do nothing. To use them, start the program, press Y before START until it says "from the code", and after START press Y to save.
+
+## If it does not work
+
+- **The flywheel stops by itself.** No speed is measured: check the encoder cable and the motor direction.
+- **No READY.** The flywheel does not reach the target. Check `TICKS_PER_REV`, `maxRpm()` and the motor's PIDF.
+- **The same rpm sometimes scores and sometimes misses.** A table cannot fix that, look at the mechanism.
+- **Balls go sideways.** That is aiming, not rpm.
+- **Hood angle** is not tuned.
 
 ## Does it help?
 
-Simulation with 40 virtual robots. 100% is the best possible table; in 5% of answers the wrong button was pressed.
+Simulation only, not measured on real robots yet. 80 virtual robots, 5% wrong answers. 100% is the best possible table.
 
-| | Shot Tuner | Best method by hand | Just ±100 rpm |
-|---|---|---|---|
-| New table from a single guess, 20 shots | 92% | 89% | 85% |
-| Table off by about 5%, 5 shots | 95% | 92% | 91% |
+| | Shot Tuner | Careful tuning by hand |
+|---|---|---|
+| New table from one guess about 10% off, 20 shots | 93% | 90% |
+| Same, but the guess is 30% off | 92% | 81% |
+| Table off by about 5%, the same everywhere, 12 shots | 97% | 98% |
+| Table off by about 5%, differently near and far, 12 shots | 96% | 95% |
 
-If you carefully look for "short" and "long" and never press the wrong button, you get nearly the same by hand. Shot Tuner is there so you do not have to think about it or worry about mistakes.
+So a careful person who never presses the wrong button gets about the same by hand. Shot Tuner helps when you have no method yet, little time, or a bad first guess.
 
-## What it cannot fix
-
-- A flywheel that does not hold its speed. Tune its controller first.
-- A shooter that shoots differently every time.
-- Aiming left or right.
-- Hood angle: only rpm is tuned.
+Table still scoring well? Leave it. TRIM makes a good table about 1 point worse on average, and FULL can spoil it.
 
 ## Safety
 
-The flywheel spins only after START and LB. Set your shooter's limit in `maxRpm()`, wear safety glasses, keep hands away.
+The flywheel spins only after START and LB. Wear safety glasses, keep hands away.
 
-## Tests
+## Try it without a robot
 
-`test/run.sh` runs the tests without a robot or the FTC SDK. Needs JDK 17 or newer.
+`sh shot-tuner/test/run.sh Demo` starts a pretend robot and prints the page address; without `Demo` it runs the tests. Needs JDK 17 or newer; on Windows use Git Bash.

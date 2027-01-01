@@ -3,25 +3,34 @@ package org.firstinspires.ftc.teamcode.shottuner;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
+import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
 /** Example for one flywheel motor and one feeding motor. Change the names and numbers to yours. */
 @TeleOp(name = "Shot Tuner", group = "tuning")
 public class SimpleShotTuner extends ShotTunerOpMode {
-    static final double TICKS_PER_REV = 28;     // encoder ticks per turn of the FLYWHEEL: 28 for a bare motor, 1:1
+    // Encoder ticks per turn of the FLYWHEEL = motor ticks per turn * motor turns / flywheel turns.
+    // goBILDA 6000 rpm motor: 28 at 1:1, 28 / 1.5 when the flywheel turns 1.5 times faster than the motor.
+    // An 8192-tick encoder is too fine here: the hub cannot hold more than 240 rpm with it.
+    static final double TICKS_PER_REV = 28;
 
     private DcMotorEx flywheel;
     private DcMotor feeder;
 
     @Override
     protected ShotTable startTable() {
-        return new ShotTable(new double[]{60, 120, 200}, new double[]{2400, 2600, 3200});   // put your own numbers here
+        return new ShotTable(new double[]{60, 120, 200}, new double[]{2400, 2600, 3200});   // replace this line with yours
     }
+
+    /** The rpm your flywheel really reaches at full power, or a little less. Too high: READY may never come. */
+    @Override
+    protected double maxRpm() { return 5500; }
 
     @Override
     protected void setup(HardwareMap hw) {
         flywheel = hw.get(DcMotorEx.class, "shooter");
         feeder = hw.get(DcMotor.class, "feeder");
+        // flywheel.setDirection(DcMotorSimple.Direction.REVERSE);     // if it spins the wrong way
         flywheel.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         flywheel.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
     }

@@ -42,9 +42,19 @@ public class ShotTunerTest {
     }
     static void tuner() {
         ShotTable st = new ShotTable(new double[]{60, 120, 200}, new double[]{2400, 2600, 3200});
-        ShotTuner t = new ShotTuner(ShotTuner.Mode.TRIM, st, 6000); ok(t.table() == st && t.spots() == 1, "start");
-        while (!t.allDone()) t.record(t.nextRpm(), shoot(t.nextRpm(), st.rpm(t.distance()) * 1.05, 90));
+        ShotTuner t = new ShotTuner(ShotTuner.Mode.TRIM, st, 6000); ok(t.table() == st && t.spots() == 2, "start");
+        for (int i = 0; i < 2; i++, t.go(1)) while (!t.spotDone()) t.record(t.nextRpm(), shoot(t.nextRpm(), st.rpm(t.distance()) * 1.05, 90));
+        ok(t.allDone() && t.totalShots() == 12 && !t.tableFine() && !t.inconsistent(), "trim is 12 shots");
         for (double d : new double[]{60, 120, 200}) near(t.table().rpm(d) / st.rpm(d), 1.05, .03, "trim moves the whole table");
+        t = new ShotTuner(ShotTuner.Mode.TRIM, st, 6000);      // far is 8 % low, near is right
+        for (int i = 0; i < 2; i++, t.go(1)) while (!t.spotDone()) t.record(t.nextRpm(), shoot(t.nextRpm(), st.rpm(t.distance()) * (t.distance() > 130 ? 1.08 : 1), 90));
+        near(t.table().rpm(200) / st.rpm(200), 1.08, .03, "trim far"); near(t.table().rpm(60) / st.rpm(60), 1, .03, "trim near");
+        t = new ShotTuner(ShotTuner.Mode.TRIM, st, 6000);
+        for (int i = 0; i < 2; i++, t.go(1)) while (!t.spotDone()) t.record(t.nextRpm(), shoot(t.nextRpm(), st.rpm(t.distance()), 90));
+        ok(t.tableFine(), "a good table is called fine"); near(t.table().rpm(120) / st.rpm(120), 1, .015, "and stays");
+        t = new ShotTuner(ShotTuner.Mode.TRIM, st, 6000);
+        t.record(2800, Spot.Result.LONG); t.record(3000, Spot.Result.SHORT); ok(!t.inconsistent(), "one wrong answer is normal");
+        t.record(2800, Spot.Result.LONG); t.record(3000, Spot.Result.SHORT); ok(t.inconsistent(), "contradicting answers are noticed");
         t = new ShotTuner(ShotTuner.Mode.FULL, st, 6000); Set<Double> seen = new HashSet<>();
         for (int i = 0; i < t.spots(); i++, t.go(1)) { seen.add(t.distance()); while (!t.spotDone()) t.record(t.nextRpm(), shoot(t.nextRpm(), 2000 + 8 * t.distance(), 90)); }
         ok(seen.size() == 4 && t.allDone() && t.totalShots() == 20, "20 shots at 4 places");
@@ -83,9 +93,10 @@ public class ShotTunerTest {
         q.add(() -> { ok(r.set == 0, "no spin before LB"); g.right_trigger = 1; }); q.add(() -> g.right_trigger = 0); q.add(() -> ok(r.balls == 0, "no shot while off"));
         q.add(() -> g.a = true); q.add(() -> ok(r.telemetry.shown.contains("Shoot first"), "answer before a shot")); q.add(() -> g.left_bumper = true);
         q.add(() -> g.right_trigger = 1); q.add(() -> { g.right_trigger = 0; ok(r.balls == 0, "no shot before READY"); });
+        final int[] need = {7, 5, 4, 4};
         for (int s = 0; s < 4; s++) {
             q.add(() -> { String t = r.telemetry.shown; r.x = Double.parseDouble(t.replaceAll("(?s).*stand at (\\d+).*", "$1")); });
-            for (int i = 0; i < 5; i++) {
+            for (int i = 0; i < need[s]; i++) {
                 for (int k = 0; k < 60; k++) q.add(idle);
                 q.add(() -> g.right_trigger = 1); q.add(idle); q.add(() -> g.right_trigger = 0);
                 q.add(() -> { Spot.Result o = shoot(r.fed, truth(r.x), 90); g.a = o == Spot.Result.HIT; g.dpad_down = o == Spot.Result.SHORT; g.dpad_up = o == Spot.Result.LONG; }); q.add(idle);

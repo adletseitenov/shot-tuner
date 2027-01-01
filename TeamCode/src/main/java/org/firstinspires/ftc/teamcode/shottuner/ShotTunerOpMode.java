@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode.shottuner;
 
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
+import com.qualcomm.robotcore.hardware.Gamepad;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
@@ -60,6 +61,7 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
     public static File file(String name) { return new File(AppUtil.FIRST_FOLDER, "shot-tuner/" + name + ".csv"); }
 
     private double target = 0;
+    private boolean picked;     // the driver chose the start table in INIT, so it may be saved without shots
 
     @Override
     public void runOpMode() {
@@ -74,15 +76,25 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
     private void tune(ShotPage page) {
         setup(hardwareMap);
         if (webPage()) page.open();
-        ShotTable code = startTable(), start = saved(tableName(), code);
-        boolean fromFile = start != code;
+        ShotTable code = startTable(), file = saved(tableName(), null), lost = saved(tableName() + "-unsaved", null);
+        ShotTable[] from = {file, lost, code};      // Y goes through them
+        int pick = file != null ? 0 : 2;
+        ShotTable start = from[pick];
+        boolean fromFile = file != null, y0 = true;
+        picked = false;
         ShotTuner.Mode mode = fromFile ? ShotTuner.Mode.TRIM : ShotTuner.Mode.FULL;
         boolean x = true;
         while (opModeInInit()) {
             if (gamepad1.x && !x) mode = mode == ShotTuner.Mode.TRIM ? ShotTuner.Mode.FULL : ShotTuner.Mode.TRIM;
             x = gamepad1.x;
-            telemetry.addData("Mode (X)", mode == ShotTuner.Mode.TRIM ? "TRIM: 1 place, 5 shots, fixes the whole table" : "FULL: 4 places, 20 shots, new table");
-            telemetry.addData("Start table", fromFile ? "saved on the robot" : "from the code");
+            if (gamepad1.y && !y0) { do pick = (pick + 1) % 3; while (from[pick] == null); start = from[pick]; picked = true; }
+            y0 = gamepad1.y;
+            telemetry.addData("Mode (X)", mode == ShotTuner.Mode.TRIM ? start.min() == start.max() ? "TRIM: 1 place, 7 shots" : "TRIM: 2 places, 12 shots, fixes the whole table" : start.min() == start.max() ? "FULL, but the start table has 1 distance: only that one is tuned" : "FULL: 4 places, 20 shots, new table");
+            telemetry.addData("Start table (Y)", pick == 2 ? "from the code" : pick == 0 ? "saved on the robot" : "last time, not saved");
+            if (file != null && !file.toJava().equals(code.toJava())) telemetry.addLine("The saved table and the code differ. The saved one is used in matches.");
+            if (lost != null && pick != 1) telemetry.addLine("Last time the answers were not saved. Press Y to go on from them.");
+            page.show("{\"init\":true}");
+            while (page.command() != null) { }      // a button pressed on the page before START must not act after it
             web(page);
             telemetry.addLine("The flywheel will spin after START and LB. Keep hands away.");
             telemetry.update();
@@ -92,81 +104,108 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
         boolean on = false, feeding = false, answered = false, lb = true, rb = true, rt = true, a = true, b = true, y = true, up = true, down = true, left = true, right = true;
         double fired = 0, manual = t.distance();
         String note = "";
-        ElapsedTime steady = new ElapsedTime(), shown = new ElapsedTime();
+        ElapsedTime steady = new ElapsedTime(), alive = new ElapsedTime(), climb = new ElapsedTime(), shown = new ElapsedTime();
         ShotTable now = t.table();
         int known = -1;
+        boolean fine = false, clash = false;
 
+        Gamepad g = new Gamepad();
         while (opModeIsActive()) {
+            g.copy(gamepad1);       // the SDK changes gamepad1 at any moment, so one loop must look at one copy
             double sensor = distance();
             boolean hasSensor = !Double.isNaN(sensor);
 
             String web = page.command();     // one button from the page per loop, same meaning as on the gamepad
             if (web == null) web = "";
 
-            if (gamepad1.left_bumper && !lb) on = !on;
-            if ((gamepad1.right_bumper && !rb || web.equals("next")) && !feeding) {
+            if (g.left_bumper && !lb) on = !on;
+            if ((g.right_bumper && !rb || web.equals("next")) && !feeding) {
                 if (t.spot() < t.spots() - 1) { t.go(1); manual = t.distance(); fired = 0; note = ""; }
+                else if (t.spots() > 1 && !t.allDone()) { t.go(-t.spots()); while (t.spotDone()) t.go(1); manual = t.distance(); fired = 0; note = ""; }
                 else note = "This was the last place. Press Y to save.";
             }
-            if (!hasSensor && t.shots() == 0 && fired == 0) {
-                if (gamepad1.dpad_right && !right || web.equals("farther")) { manual += distanceStep(); t.standAt(manual); }
-                if ((gamepad1.dpad_left && !left || web.equals("closer")) && manual > distanceStep()) { manual -= distanceStep(); t.standAt(manual); }
+            if (!hasSensor && t.shots() == 0 && !feeding) {
+                double before = manual;
+                if (g.dpad_right && !right || web.equals("farther")) { manual += distanceStep(); t.standAt(manual); }
+                if ((g.dpad_left && !left || web.equals("closer")) && manual > distanceStep()) { manual -= distanceStep(); t.standAt(manual); }
+                if (manual != before) fired = 0;      // that ball flew from another distance
             }
 
             // An answer belongs to the rpm of the last shot, not to the rpm that is shown now.
-            Spot.Result r = gamepad1.a && !a || web.equals("hit") ? Spot.Result.HIT
-                    : gamepad1.dpad_down && !down || web.equals("short") ? Spot.Result.SHORT
-                    : gamepad1.dpad_up && !up || web.equals("long") ? Spot.Result.LONG : null;
+            Spot.Result r = g.a && !a || web.equals("hit") ? Spot.Result.HIT
+                    : g.dpad_down && !down || web.equals("short") ? Spot.Result.SHORT
+                    : g.dpad_up && !up || web.equals("long") ? Spot.Result.LONG : null;
             if (r != null) {
                 if (fired <= 0 || answered) note = "Shoot first (RT), then answer.";
-                else { t.record(fired, r); answered = true; note = "Noted: " + r + " at " + Math.round(fired) + " rpm"; }
+                else { t.record(fired, r); answered = true; feeding = false; note = "Noted: " + r + " at " + Math.round(fired) + " rpm"; }
             }
-            if (gamepad1.b && !b || web.equals("undo")) {
+            if (g.b && !b || web.equals("undo")) {
                 double rpm = t.undo();
                 note = rpm > 0 ? "Last answer removed. Answer again, or just shoot." : "Nothing to undo";
                 if (rpm > 0) { fired = rpm; answered = false; }
                 manual = t.distance();
             }
-            if (gamepad1.y && !y || web.equals("save")) note = save(t);
+            if (g.y && !y || web.equals("save")) note = save(t);
 
             target = on ? t.nextRpm() : 0;
-            if (Math.abs(rpm() - target) > readyRpm()) steady.reset();
+            double speed = rpm();
+            if (!(Math.abs(speed - target) <= readyRpm())) steady.reset();      // also when rpm() is NaN
+            if (!on || speed > .1 * target) alive.reset();
+            if (alive.seconds() > 3) {      // with no encoder the hub gives full power
+                on = false;
+                target = 0;
+                note = "Flywheel stopped: rpm is " + Math.round(speed) + ". Check the encoder cable, motor direction and a jam.";
+            }
             boolean ready = on && steady.seconds() > .15;
-            boolean trigger = gamepad1.right_trigger > .5;
+            if (ready && note.startsWith("Wait") || on && note.startsWith("Press LB")) note = "";
+            if (!on || ready) climb.reset();
+            boolean slow = climb.seconds() > 6;
+            boolean trigger = g.right_trigger > .5;
             if (trigger && !rt) {
                 if (!on) note = "Press LB: the flywheel is off.";
                 else if (!ready) note = "Wait for READY.";
                 else {
-                    if (hasSensor) {
-                        if (t.shots() == 0) t.standAt(sensor);
-                        else if (Math.abs(sensor - t.distance()) > 2 * distanceStep()) note = "Robot moved: go back to " + Math.round(t.distance()) + " " + unit();
-                    }
-                    feeding = true;
-                    fired = target;
-                    answered = false;
                     note = "";
+                    if (hasSensor && t.shots() == 0) {
+                        t.standAt(sensor);
+                        if (Math.abs(t.nextRpm() - target) > readyRpm() / 2) { note = "Wait for READY: new rpm for this distance."; fired = 0; }
+                    } else if (hasSensor && Math.abs(sensor - t.distance()) > 2 * distanceStep()) note = "Robot moved: go back to " + length(t.distance()) + " " + unit();
+                    if (note.isEmpty()) {
+                        feeding = true;
+                        fired = target;
+                        answered = false;
+                    }
                 }
             }
             if (!trigger || !on) feeding = false;
             setRpm(target);
             feed(feeding);
 
-            lb = gamepad1.left_bumper; rb = gamepad1.right_bumper; rt = trigger; a = gamepad1.a; b = gamepad1.b; y = gamepad1.y;
-            up = gamepad1.dpad_up; down = gamepad1.dpad_down; left = gamepad1.dpad_left; right = gamepad1.dpad_right;
+            lb = g.left_bumper; rb = g.right_bumper; rt = trigger; a = g.a; b = g.b; y = g.y;
+            up = g.dpad_up; down = g.dpad_down; left = g.dpad_left; right = g.dpad_right;
 
-            if (t.totalShots() != known || t.shots() == 0) { now = t.table(); known = t.totalShots(); }
-            if (page.port() > 0 && shown.seconds() > .1) {
+            if (t.totalShots() != known) {
+                now = t.table();
+                if (known >= 0) backup(now, t.totalShots());
+                known = t.totalShots();
+                fine = t.tableFine();
+                clash = t.inconsistent();
+            }
+            if (page.watched() && shown.seconds() > .1) {
                 shown.reset();
-                page.show(state(t, start, now, on, ready, hasSensor, answered ? 0 : fired, note));
+                page.show(state(t, start, now, on, ready, hasSensor, answered ? 0 : fired, slow && note.isEmpty() ? "slow" : note));
             }
 
             web(page);
-            telemetry.addData("Place", "%d of %d: stand at %.0f %s%s", t.spot() + 1, t.spots(), t.distance(), unit(),
-                    hasSensor ? String.format(" (now %.0f)", sensor) : "");
+            telemetry.addData("Place", "%d of %d: stand at %s %s%s", t.spot() + 1, t.spots(), length(t.distance()), unit(),
+                    hasSensor ? " (now " + length(sensor) + ")" : "");
             telemetry.addData("Flywheel", "%.0f / %.0f rpm  %s", rpm(), target, !on ? "OFF (LB)" : ready ? "READY" : "wait");
-            telemetry.addData("Shots here", "%d of %d%s", t.shots(), ShotTuner.SHOTS, !t.spotDone() ? "" : t.allDone() ? "  DONE: Y to save" : "  DONE: RB, next place");
-            if (t.shots() > 0) telemetry.addData("Best rpm here", "%.0f  (sure to about %.1f %%)", t.bestRpm(), 100 * t.doubt());
-            telemetry.addLine("RT shoot | A scored | D-pad down short, up long | B undo");
+            telemetry.addData("Shots here", "%d of %d%s", t.shots(), t.need(), !t.spotDone() ? "" : t.allDone() ? "  DONE: Y to save" : "  DONE: RB, next place");
+            if (t.shots() > 0) telemetry.addData("Best rpm here", "%.0f  (give or take %.0f)", t.bestRpm(), 2 * t.doubt() * t.bestRpm());
+            if (clash) telemetry.addLine("Answers contradict each other: a wrong button (B = undo), or the shooter is inconsistent. Then fix that first.");
+            if (fine) telemetry.addLine("Your old table was still about right: saving changes little.");
+            telemetry.addLine("RT shoot 1 ball | A scored | D-pad down short, up long | B undo");
+            if (slow) telemetry.addLine("The flywheel does not reach the target. Check TICKS_PER_REV, maxRpm() and the motor PIDF.");
             if (!note.isEmpty()) telemetry.addLine(note);
             if (t.allDone()) telemetry.addLine(now.toJava());
             telemetry.update();
@@ -181,29 +220,41 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
 
     private String state(ShotTuner t, ShotTable start, ShotTable now, boolean on, boolean ready, boolean sensor, double fired, String note) {
         String k = note.startsWith("Shoot first") ? "shoot" : note.startsWith("This was the last") ? "last" : note.startsWith("Last answer") ? "removed"
-                : note.startsWith("Nothing") ? "nothing" : note.startsWith("Press LB") ? "off" : note.startsWith("Wait") ? "wait" : note.startsWith("Robot moved") ? "moved"
+                : note.startsWith("Nothing") ? "nothing" : note.startsWith("Press LB") ? "off" : note.startsWith("Flywheel stopped") ? "stopped" : note.equals("slow") ? "slow" : note.startsWith("Wait") ? "wait" : note.startsWith("Robot moved") ? "moved"
                 : note.startsWith("SAVED") ? "saved" : note.startsWith("No shots") ? "none" : note.startsWith("NOT SAVED") ? "failed" : "";
         StringBuilder log = new StringBuilder();
-        for (double[] s : t.log()) log.append(log.length() > 0 ? "," : "").append(String.format(Locale.US, "[%.1f,%.0f,%d]", s[0], s[1], (int) s[2]));
-        return String.format(Locale.US, "{\"place\":%d,\"places\":%d,\"distance\":%.1f,\"unit\":\"%s\",\"step\":%s,\"rpm\":%.0f,\"target\":%.0f,\"on\":%b,\"ready\":%b,"
-                        + "\"shots\":%d,\"need\":%d,\"total\":%d,\"done\":%b,\"best\":%.0f,\"fired\":%.0f,\"sensor\":%b,\"note\":\"%s\",\"start\":%s,\"table\":%s,\"log\":[%s],\"java\":\"%s\"}",
+        for (double[] s : t.log()) log.append(log.length() > 0 ? "," : "").append(String.format(Locale.US, "[%.3f,%.0f,%d]", s[0], s[1], (int) s[2]));
+        return String.format(Locale.US, "{\"place\":%d,\"places\":%d,\"distance\":%.3f,\"unit\":\"%s\",\"step\":%s,\"rpm\":%.0f,\"target\":%.0f,\"on\":%b,\"ready\":%b,"
+                        + "\"shots\":%d,\"need\":%d,\"total\":%d,\"done\":%b,\"best\":%.0f,\"give\":%.0f,\"clash\":%b,\"fine\":%b,\"fired\":%.0f,\"sensor\":%b,\"note\":\"%s\",\"start\":%s,\"table\":%s,\"log\":[%s],\"java\":\"%s\"}",
                 t.spot() + 1, t.spots(), t.distance(), unit().replaceAll("[^\\p{L}0-9 ]", ""), number(distanceStep()), number(rpm()), target, on, ready,
-                t.shots(), ShotTuner.SHOTS, t.totalShots(), t.allDone(), t.bestRpm(), fired, sensor, k, rows(start), rows(now), log, now.toJava());
+                t.shots(), t.need(), t.totalShots(), t.allDone(), t.bestRpm(), 2 * t.doubt() * t.bestRpm(), t.inconsistent(), t.tableFine(), fired, sensor, k, rows(start), rows(now), log, now.toJava());
     }
+
+    /** 1.37 m, but 137 cm. */
+    private String length(double d) { return String.format(Locale.US, distanceStep() < 1 ? "%.2f" : "%.0f", d); }
 
     private static double number(double v) { return Double.isNaN(v) || Double.isInfinite(v) ? 0 : v; }
 
     private static String rows(ShotTable t) {
         StringBuilder s = new StringBuilder("[");
         double[] d = t.distances(), r = t.rpms();
-        for (int i = 0; i < d.length; i++) s.append(i > 0 ? "," : "").append(String.format(Locale.US, "[%.1f,%.1f]", d[i], r[i]));
+        for (int i = 0; i < d.length; i++) s.append(i > 0 ? "," : "").append(String.format(Locale.US, "[%.3f,%.1f]", d[i], r[i]));
         return s.append("]").toString();
     }
 
+    /** After every answer, so STOP, a crash or an empty battery loses nothing. Matches do not use this file. */
+    private void backup(ShotTable t, int shots) {
+        File f = file(tableName() + "-unsaved");
+        try {
+            if (shots > 0) t.save(f); else f.delete();
+        } catch (IOException ignored) { }     // Y will show the reason
+    }
+
     private String save(ShotTuner t) {
-        if (t.totalShots() == 0) return "No shots yet, nothing to save.";
+        if (t.totalShots() == 0 && !picked) return "No shots yet, nothing to save.";
         try {
             t.table().save(file(tableName()));
+            file(tableName() + "-unsaved").delete();
             return "SAVED. Copy it into your code too:\n" + t.table().toJava();
         } catch (IOException e) {
             return "NOT SAVED: " + e.getMessage();

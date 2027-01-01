@@ -3,12 +3,13 @@ package org.firstinspires.ftc.teamcode.shottuner;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
-import java.io.FileWriter;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.OutputStreamWriter;
+import java.io.Writer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * Distance -> flywheel rpm. Straight line between the rows; outside the table the nearest row is used.
@@ -60,9 +61,11 @@ public final class ShotTable {
         File dir = f.getAbsoluteFile().getParentFile();
         if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("cannot create " + dir);
         File t = new File(dir, f.getName() + ".new");
-        try (FileWriter w = new FileWriter(t)) {
+        try (FileOutputStream o = new FileOutputStream(t); Writer w = new OutputStreamWriter(o, "US-ASCII")) {
             w.write("distance,rpm\n");
             for (int i = 0; i < d.length; i++) w.write(d[i] + "," + rpm[i] + "\n");
+            w.flush();
+            o.getFD().sync();       // on the disk before the swap: robots are switched off right after saving
         }
         if (!t.renameTo(f)) throw new IOException("cannot write " + f);
     }
@@ -96,6 +99,6 @@ public final class ShotTable {
     }
 
     private static String text(double v) {
-        return v == Math.rint(v) ? String.valueOf((long) v) : String.format(Locale.US, "%.1f", v);
+        return v == Math.rint(v) ? String.valueOf((long) v) : String.valueOf(v);
     }
 }
