@@ -86,6 +86,9 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
     public static ShotTable saved(String name, ShotTable fallback) { return ShotTable.load(file(name), fallback); }
     public static File file(String name) { return new File(AppUtil.FIRST_FOLDER, "shot-tuner/" + name + ".csv"); }
 
+    /** The robot was lifted for the motor check and now stands on its starting place again: set the starting pose here. */
+    protected void placed() { }
+
     // ---- for EasyShotTuner: the robot is described on the page, not in code
     /** The form as JSON, or "". */
     String form() { return ""; }
@@ -130,7 +133,9 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
         ShotTuner.Mode mode = fromFile ? ShotTuner.Mode.TRIM : ShotTuner.Mode.FULL;
         boolean x = true, b0 = true, a0 = true;
         boolean map = Field.perInch(unit()) > 0;
-        while ((opModeInInit() || !missing().isEmpty() && opModeIsActive()) && !page.stopped()) {
+        boolean late = false, go = false;       // started on the Driver Station with an empty form: still wait for "Start" on the page
+        while ((opModeInInit() || (!missing().isEmpty() || late && !go) && opModeIsActive()) && !page.stopped()) {
+            if (!missing().isEmpty() && isStarted()) late = true;
             pose = checked(pose());
             if (gamepad1.b && !b0) red = !red;
             if (gamepad1.a && !a0) far = !far;
@@ -149,7 +154,7 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
                 turn(c);
                 if (c.equals("full")) mode = ShotTuner.Mode.FULL;
                 if (c.equals("trim")) mode = ShotTuner.Mode.TRIM;
-                if (c.equals("go") && missing().isEmpty()) ShotLauncher.start(this);
+                if (c.equals("go") && missing().isEmpty()) { go = true; ShotLauncher.start(this); }
                 again(c);
                 String[] q = c.split(" ", 3);
                 if (q.length == 3 && q[0].equals("set") && fill(q[1], q[2])) {
@@ -168,7 +173,7 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
             telemetry.update();
         }
 
-        if (page.stopped() || !begin(page)) return;
+        if (page.stopped() || isStopRequested() || !begin(page)) return;
         ShotTuner t = new ShotTuner(mode, start, maxRpm());
         boolean usedInMatches = pick == 0 || file == null && pick == 2;     // another start table must be saved even if it is fine
         boolean on = false, feeding = false, answered = false, lb = true, rb = true, rt = true, a = true, b = true, y = true, up = true, down = true, left = true, right = true;
@@ -374,6 +379,7 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
         }
         setRpm(0);
         feed(false);
+        drive(null);
     }
 
     private void web(ShotPage page) {

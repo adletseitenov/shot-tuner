@@ -10,7 +10,7 @@ import java.util.Random;
 public class Stand {
     static final Random rnd = new Random(4);
     static volatile double wheel, arm = 0, most = 0;          // rpm of the flywheel, plus = throws the ball out; the servo; top speed so far
-    static volatile int balls;
+    static volatile int balls, places;
     static class Motor implements DcMotorEx {
         final double mount; double dir = 1, power, velocity; boolean closed, noEncoder, wires; double other;
         Motor(double mount) { this.mount = mount; }
@@ -49,6 +49,7 @@ public class Stand {
         protected boolean canDrive() { return true; }
         protected double robotSize() { return 16; }
         protected void drive(double[] p) { to = p; }
+        protected void placed() { places++; }
     }
 
     static void build(boolean both) {

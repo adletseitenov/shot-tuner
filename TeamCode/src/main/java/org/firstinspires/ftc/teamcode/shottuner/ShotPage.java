@@ -42,7 +42,7 @@ final class ShotPage {
     private volatile String state = "{}";
     private volatile long asked = System.nanoTime() - 3_600_000_000_000L;
     private volatile String boss = "";      // the phone that pressed last
-    private volatile long bossSeen, heldUntil;
+    private volatile long bossSeen, heldUntil, released;
     private volatile boolean stop;
     private boolean power;
     private ServerSocket server;
@@ -131,9 +131,15 @@ final class ShotPage {
             String[] q = line.split(" ");
             boolean ours = false, host = false;
             String who = "";
+            long sent = -1;         // the robot's own time that the phone saw last; a press that got stuck on the way is old
             String h;
             for (int i = 0; i < 60 && (h = line(in, end)) != null && !h.isEmpty(); i++) {
-                if (h.regionMatches(true, 0, "X-Shot-Tuner:", 0, 13)) { ours = true; who = h.substring(13).trim(); }   // other web sites cannot send this header
+                if (h.regionMatches(true, 0, "X-Shot-Tuner:", 0, 13)) {
+                    ours = true;
+                    String[] w = h.substring(13).trim().split("/");
+                    who = w[0];
+                    if (w.length > 1) try { sent = Long.parseLong(w[1]); } catch (NumberFormatException ignored) { }
+                }   // other web sites cannot send this header
                 if (h.regionMatches(true, 0, "Host:", 0, 5)) host = h.substring(5).trim().matches(OUR_HOST);
             }
             String path = q.length > 1 ? q[1] : "";
@@ -149,12 +155,14 @@ final class ShotPage {
             } else if (power && q[0].equals("POST") && (path.equals("/do/hold") || path.equals("/do/release"))) {
                 if (ours) {
                     boss(who);
-                    heldUntil = System.nanoTime() + (path.equals("/do/hold") ? 400_000_000L : 0);
+                    if (path.equals("/do/release")) { released = now(); heldUntil = System.nanoTime(); }
+                    else if (sent > released && now() - sent < 700) heldUntil = System.nanoTime() + 400_000_000L;
                 }
                 send(c, ours ? "200 OK" : "403 Forbidden", "text/plain", ours ? "ok" : "no");
             } else if (power && q[0].equals("POST") && path.startsWith("/do/") && POWER.contains(path.substring(4))) {
-                if (ours) boss(who);
-                boolean ok = ours && commands.offer(path.substring(4));
+                boolean fresh = ours && (now() - sent < 1000 && sent >= 0 || path.equals("/do/flyoff"));
+                if (fresh) boss(who);
+                boolean ok = fresh && commands.offer(path.substring(4));
                 send(c, ok ? "200 OK" : "403 Forbidden", "text/plain", ok ? "ok" : "no");
             } else if (q[0].equals("POST") && path.matches("/do/open/\\d{1,2}")) {
                 boolean ok = ours && commands.offer("open " + path.substring(9));
@@ -177,6 +185,8 @@ final class ShotPage {
         }
     }
 
+    private static long now() { return System.nanoTime() / 1_000_000 & Long.MAX_VALUE; }
+
     private void boss(String who) {
         boss = who;
         bossSeen = System.nanoTime();
@@ -197,7 +207,7 @@ final class ShotPage {
         byte[] b = body.getBytes(StandardCharsets.UTF_8);
         OutputStream o = c.getOutputStream();
         o.write(("HTTP/1.1 " + status + "\r\nContent-Type: " + type + "; charset=utf-8\r\nContent-Length: " + b.length
-                + "\r\nCache-Control: no-store\r\nX-Frame-Options: DENY\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+                + "\r\nCache-Control: no-store\r\nX-Frame-Options: DENY\r\nX-Time: " + now() + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
         o.write(b);
         o.flush();
     }

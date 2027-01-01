@@ -37,6 +37,9 @@ public class PedroShotTuner extends EasyShotTuner {
         return new double[]{p.x(), p.y(), p.heading()};
     }
 
+    @Override
+    protected void placed() { follower.setPose(START); }
+
     /** false = only the map and the sticks. */
     @Override
     protected boolean canDrive() { return true; }

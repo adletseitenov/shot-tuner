@@ -232,7 +232,7 @@ public class EasyShotTuner extends ShotTunerOpMode {
     }
 
     private boolean check(ShotPage page) {
-        // ask -> spin1 (-> coast -> spin2) -> turns or a fault -> feed -> fed -> done
+        // ask -> spin1 (-> coast -> spin2) -> turns or a fault -> feed -> fed (-> back, if the robot knows where it is) -> done
         String at = "ask";
         double first = 0, second = 0, own = 0;
         boolean a = true, b = true, lb = true;
@@ -252,7 +252,8 @@ public class EasyShotTuner extends ShotTunerOpMode {
                 else if (feedPart && (c.equals("feedtest") || c.equals("test"))) { at = "feeding"; t.reset(); feed(true); }
                 else if (at.equals("turns") && c.equals("yes")) at = "feed";
                 else if (at.equals("turns") && c.equals("no")) { flip("r1"); if (two != null) flip("r2"); directions(); at = "ask"; }
-                else if (at.equals("fed") && c.equals("yes")) return true;
+                else if (at.equals("fed") && c.equals("yes")) { if (pose() == null) return true; at = "back"; }
+                else if (at.equals("back") && c.equals("yes")) { placed(); return true; }
                 else if (at.equals("fed") && c.equals("no")) {
                     if (servo != null) { String r = s("rest"); p.setProperty("rest", s("push")); p.setProperty("push", r); }
                     else p.setProperty("power", String.valueOf(-d("power")));

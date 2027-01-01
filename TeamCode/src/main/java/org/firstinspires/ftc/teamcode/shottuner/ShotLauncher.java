@@ -9,6 +9,7 @@ import com.qualcomm.robotcore.eventloop.opmode.OpModeManagerImpl;
 import com.qualcomm.robotcore.robot.RobotState;
 
 import org.firstinspires.ftc.ftccommon.external.OnCreateEventLoop;
+import org.firstinspires.ftc.robotcore.internal.network.NetworkConnectionHandler;
 import org.firstinspires.ftc.robotcore.internal.opmode.OpModeMeta;
 import org.firstinspires.ftc.robotcore.internal.opmode.RegisteredOpModes;
 import org.firstinspires.ftc.robotcore.internal.system.AppUtil;
@@ -59,7 +60,7 @@ public final class ShotLauncher {
                     }
                     if (page != null) {
                         List<String> tuners = tuners();
-                        boolean ready = manager.getRobotState() == RobotState.RUNNING;
+                        boolean ready = manager.getRobotState() == RobotState.RUNNING && driverStation();
                         StringBuilder s = new StringBuilder();
                         for (String n : tuners) s.append(s.length() > 0 ? "," : "").append(ShotPage.quote(n));
                         page.show("{\"off\":true,\"ds\":" + ready + ",\"tuners\":[" + s + "]}");
@@ -86,6 +87,9 @@ public final class ShotLauncher {
         }
     }
 
+    /** Without a Driver Station nobody could stop the robot if the page fails. */
+    static boolean driverStation() { return NetworkConnectionHandler.getInstance().isPeerConnected(); }
+
     private static List<String> tuners() {
         List<String> names = new ArrayList<>();
         for (OpModeMeta m : RegisteredOpModes.getInstance().getOpModes()) if (m.name.startsWith("Shot Tuner")) names.add(m.name);
@@ -101,7 +105,7 @@ public final class ShotLauncher {
     /** Like START on the Driver Station. */
     static void start(OpMode me) {
         OpModeManagerImpl m = manager();
-        if (m.getActiveOpMode() == me) m.startActiveOpMode();
+        if (m.getActiveOpMode() == me && driverStation()) m.startActiveOpMode();
     }
 
     /** Like STOP on the Driver Station. */

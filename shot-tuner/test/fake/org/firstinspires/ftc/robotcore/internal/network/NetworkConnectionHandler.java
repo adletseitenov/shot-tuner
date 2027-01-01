@@ -1,0 +1,1 @@
+package org.firstinspires.ftc.robotcore.internal.network; public class NetworkConnectionHandler { public static volatile boolean peer = true; static final NetworkConnectionHandler ONE = new NetworkConnectionHandler(); public static NetworkConnectionHandler getInstance() { return ONE; } public boolean isPeerConnected() { return peer; } }
