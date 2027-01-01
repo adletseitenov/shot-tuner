@@ -205,7 +205,11 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
             if (web.equals("team") || web.equals("side")) { turn(web); chosen = null; stood = new double[t.spots()][]; }     // the old places belong to the other HIVE
 
             if (g.left_bumper && !lb) { on = !on; remote = false; }
-            if (web.equals("flyon") && !on) { on = true; remote = true; }
+            if (web.equals("flyon") && !on) {
+                on = true;
+                remote = true;
+                if (hasSensor && t.shots() == 0) { t.standAt(sensor); manual = t.distance(); fired = 0; }     // spin up for where it really stands
+            }
             if (web.equals("flyoff")) on = false;
             if (on && remote && !page.present()) { on = false; note = "No phone: the flywheel was stopped."; }
             if (web.equals("shoot")) { pageShot = true; pulse.reset(); }

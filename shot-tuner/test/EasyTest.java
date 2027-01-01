@@ -66,6 +66,7 @@ public class EasyTest extends Stand {
         double[] was = at; for (int i = 0; i < 5; i++) { press("hold"); Thread.sleep(100); } ok(was != at && to != null, "drives while held");
         press("release"); quiet(.1); ok(to == null, "stops when let go");
         press("hold"); quiet(.7); ok(to == null, "stops when the phone is silent");
+        at = new double[]{9, 103.3, 0};        // carried to another place: the first press must shoot all the same
         press("flyon"); until("\"ready\":true", 8); ok(wheel > 2000, "throws outwards " + wheel);
         press("shoot"); until("\"fired\":2", 2); ok(balls == 2, "one ball " + balls); until("\"feeding\":false", 2); ok(arm == 0, "the servo is back");
         press("hit"); until("\"shots\":1", 2);
