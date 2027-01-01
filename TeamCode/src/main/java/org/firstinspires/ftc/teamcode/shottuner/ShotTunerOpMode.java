@@ -141,7 +141,8 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
         double[][] stood = new double[t.spots()][];     // where the robot was at the first shot of each place
         double[] chosen = null, spot = null, going = null, last = null;      // picked on the map; where to stand; where the robot drives now; its pose one loop ago
         double planned = t.distance(), spotFor = Double.NaN;
-        int chosenAt = 0;
+        int chosenAt = 0, fitted = -1;
+        boolean early = false;      // RT was pressed before READY and is still held
         boolean gx = true, spotRed = red, spotFar = far;
         ElapsedTime steady = new ElapsedTime(), alive = new ElapsedTime(), climb = new ElapsedTime(), shown = new ElapsedTime(), seen = new ElapsedTime();
         ShotTable now = t.table();
@@ -222,6 +223,13 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
             else if (spotFor != t.distance() || spotRed != red || spotFar != far) {     // takes a moment, so only when something changed
                 spotFor = t.distance(); spotRed = red; spotFar = far;
                 spot = facing(Field.spot(spotFor / Field.perInch(unit()), goal(red, far), far, robotSize()));
+                if (spot == null && fitted != t.spot() && t.shots() == 0 && fired <= 0) {       // a new place that is too far for the field: take the farthest one
+                    for (double d = spotFor / Field.perInch(unit()); spot == null && d > 24; d -= .5) {
+                        spot = facing(Field.spot(d, goal(red, far), far, robotSize()));
+                        if (spot != null) { manual = d * Field.perInch(unit()); t.standAt(manual); spotFor = t.distance(); }
+                    }
+                }
+                fitted = t.spot();
             }
 
             if (g.x && !gx && canDrive() && !feeding) {
@@ -255,16 +263,18 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
             if (!on || ready) climb.reset();
             boolean slow = climb.seconds() > 6;
             boolean trigger = g.right_trigger > .5;
-            if (trigger && !rt && going != null) note = "Let go of X first: the robot is driving.";
-            else if (trigger && !rt) {
+            boolean press = trigger && (!rt || early && ready && going == null);     // pressed too early and still held: shoot at READY
+            if (press || !trigger || !on || r != null) early = false;
+            if (press && going != null) note = "Let go of X first: the robot is driving.";
+            else if (press) {
                 if (!on) note = "Press LB: the flywheel is off.";
-                else if (!ready) note = "Wait for READY.";
+                else if (!ready) { note = "Wait for READY."; early = true; }
                 else {
                     note = "";
                     if (hasSensor && t.shots() == 0) {
                         t.standAt(sensor);
                         manual = t.distance();
-                        if (Math.abs(t.nextRpm() - target) > readyRpm() / 2) { note = "Wait for READY: new rpm for this distance."; fired = 0; }
+                        if (Math.abs(t.nextRpm() - target) > readyRpm() / 2) { note = "Wait for READY: new rpm for this distance."; fired = 0; early = true; }
                     } else if (hasSensor && Math.abs(sensor - t.distance()) > 2 * distanceStep()) note = "Robot moved: go back to " + length(t.distance()) + " " + unit();
                     if (note.isEmpty()) {
                         if (t.shots() == 0) stood[t.spot()] = pose != null ? pose : spot;

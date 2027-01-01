@@ -102,7 +102,7 @@ Gamepad 1, PlayStation names in brackets:
 | X (□) | hold: the robot drives to the place, if you set that up |
 | Y (△) | save the table on the robot |
 
-1. Press START and put the robot on the place shown on the map, shooter to the HIVE. Want another place? Press on the map before the first answer. If the robot does not fit at the distance, the page marks the farthest place in green: press it.
+1. Press START and put the robot on the place shown on the map, shooter to the HIVE. Want another place? Press on the map before the first answer. If the robot does not fit at the distance, the program takes the farthest place that fits.
 2. Press LB and wait for READY. Hold RT until **one** ball leaves, then let go.
 3. Answer and shoot again. The rpm will jump and some balls will miss: that is how the program finds the limits. The best number so far is `Best rpm here`.
 4. When the screen says DONE, press RB and move.

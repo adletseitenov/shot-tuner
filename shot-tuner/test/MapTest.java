@@ -68,6 +68,13 @@ public class MapTest extends Bugs {
         ok(way(new double[]{20, 126.5, 0}, new double[]{60, 126.5, 0}, 18) && !way(new double[]{20, 126.5, 0}, new double[]{60, 126.5, Math.PI / 2}, 18), "past a FLOWER: straight yes, turning no (a corner hits it)");
         ok(!way(new double[]{58, 125, -Math.PI / 2}, Field.spot(137 / 2.54, Field.goal(true, true), true, 18), 18), "18 inch robot to the first place: its corner goes 1.2 in into a FLOWER");
         for (boolean away : new boolean[]{true, false}) for (double size : new double[]{14, 16, 18}) for (double d = 24; d < 85; d++) { double[] p = Field.spot(d, Field.goal(true, away), away, size); if (p != null && !way(new double[]{70.75, away ? 110 : 31.5, p[2]}, p, size) && !way(new double[]{p[0], p[1] + (away ? -3 : 3), p[2]}, p, size)) ok(false, "cannot drive to its own place at " + d + " in, robot " + size); }
+        test("too far for the field", () -> { M r = new M(); r.at = null; r.st = new ShotTable(new double[]{200, 260, 320}, new double[]{2400, 2600, 3200}); start(r);
+            q.add(() -> say("no room at that distance: takes the farthest place that fits", at(r) > 150 && at(r) < 260 && r.s().contains("tile"), r.s()));
+            double[] d = {0}; q.add(() -> d[0] = at(r)); press(() -> r.gamepad1.dpad_right = true); q.add(() -> say("D-pad still goes farther, for a practice without walls", at(r) > d[0], r.s())); run(r); });
+        test("RT too early", () -> { M r = new M(); r.at = null; q = new ArrayList<>(); idle(2); q.add(() -> LinearOpMode.started = true); idle(1); boolean[] rt = {false}; int[] k = {0};
+            r.mid = () -> { clear(r.gamepad1); r.gamepad1.left_bumper = k[0]++ > 3 && k[0] < 7; r.gamepad1.right_trigger = rt[0] ? 1 : 0; };
+            idle(6); q.add(() -> rt[0] = true); idle(2); q.add(() -> say("RT before READY does not shoot", r.balls == 0 && r.set > 0, r.balls + " " + r.s())); idle(150);
+            q.add(() -> say("RT held from before READY: one ball at READY", r.balls == 1, r.balls + " " + r.s())); idle(50); q.add(() -> say("and only one", r.balls == 1, "" + r.balls)); run(r); });
         if (bugs > 0) { System.out.println(bugs + " bugs"); System.exit(1); }
         System.out.println("ok, " + checks + " map checks");
         System.exit(0);
