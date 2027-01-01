@@ -47,7 +47,7 @@ Feeding with a gate: see `examples/TailwindShotTuner.java`. It is for reading on
 
 ## See the robot on the map
 
-Without localization the map already shows where to put the robot: which tile and how far from its edges. Give it the robot's position, and you also see the robot move, how far it still has to go, and the distance is worked out by itself.
+Without localization (the robot does not know where it is) the map already shows where to put the robot: which tile and how far from its edges. Give it the robot's position, and you also see the robot move, how far it still has to go, and the distance is worked out by itself.
 
 ```java
 // {x, y, heading}: Pedro Pathing field coordinates, inches and radians. Called every loop, also before START
@@ -73,14 +73,20 @@ Along the floor, always between the same two points, both when tuning and in a m
 
 Tuning with a tape measure, but the robot works out the distance in a match? Put it in two places and compare the numbers.
 
+## Safety
+
+The flywheel spins only after START and LB. Wear safety glasses, keep hands away.
+
 ## Tuning
+
+**The web page is easier.** Connect a phone or laptop to the robot's Wi-Fi and open the address on the screen, usually `http://192.168.43.1:24690`. The page shows what to do now, the field map, the answers, a graph and the line to copy. It cannot shoot, spin the flywheel or drive. It uses its own port, so FTC Dashboard, Panels and Limelight keep working. Turn it off at events: make `webPage()` return `false`.
 
 Before START choose the mode with X or on the page. B chooses the red or blue HIVE, A its side: take the one the raised cell faces. Y chooses the start table: saved on the robot, from your code, or last time's if you forgot to save.
 
 | Mode | When | How much |
 |---|---|---|
-| **FULL** | You have no table yet | 4 places, 20 shots |
-| **TRIM** | The table was good but the robot started missing | 2 places, 12 shots, the whole table moves |
+| **FULL**, on the page "Make a new table" | You have no table yet | 4 places, 20 shots |
+| **TRIM**, on the page "Fix the old table" | The table was good but the robot started missing | 2 places, 12 shots, the whole table moves |
 
 Gamepad 1, PlayStation names in brackets:
 
@@ -96,13 +102,11 @@ Gamepad 1, PlayStation names in brackets:
 | X (□) | hold: the robot drives to the place, if you set that up |
 | Y (△) | save the table on the robot |
 
-1. Put the robot on the place shown on the map, shooter to the HIVE. Want another place? Press on the map before the first answer.
+1. Press START and put the robot on the place shown on the map, shooter to the HIVE. Want another place? Press on the map before the first answer. If the robot does not fit at the distance, the page marks the farthest place in green: press it.
 2. Press LB and wait for READY. Hold RT until **one** ball leaves, then let go.
 3. Answer and shoot again. The rpm will jump and some balls will miss: that is how the program finds the limits. The best number so far is `Best rpm here`.
 4. When the screen says DONE, press RB and move.
 5. Press Y at the end and copy the `new ShotTable(...)` line into your code.
-
-**The web page is easier.** Connect a phone or laptop to the robot's Wi-Fi and open the address on the screen, usually `http://192.168.43.1:24690`. It shows what to do now, the field map, the answers, a graph and the line to copy. It cannot shoot, spin the flywheel or drive. It uses its own port, so FTC Dashboard, Panels and Limelight keep working. Turn it off at events: make `webPage()` return `false`.
 
 ### What to answer
 
@@ -152,10 +156,6 @@ Simulation only, not measured on real robots yet. 80 virtual robots, 5% wrong an
 So a careful person who never presses the wrong button gets about the same by hand. Shot Tuner helps when you have no method yet, little time, or a bad first guess.
 
 Table still scoring well? Leave it. TRIM makes a good table about 1 point worse on average, and FULL can spoil it.
-
-## Safety
-
-The flywheel spins only after START and LB. Wear safety glasses, keep hands away.
 
 ## Try it without a robot
 
