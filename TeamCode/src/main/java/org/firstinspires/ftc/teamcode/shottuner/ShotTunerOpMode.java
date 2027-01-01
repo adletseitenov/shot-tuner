@@ -15,6 +15,7 @@ import java.util.Locale;
  * The tuning program. Extend it, fill in the methods below and add @TeleOp: see SimpleShotTuner.
  *
  * INIT:  X / square   switch between TRIM (quick fix) and FULL (new table)
+ *        Y / triangle choose the start table: saved, last time's or from the code
  * START: LB           flywheel on / off
  *        RT           shoot (waits until the flywheel is at speed)
  *        A / cross    it scored
@@ -62,6 +63,7 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
 
     private double target = 0;
     private boolean picked;     // the driver chose the start table in INIT, so it may be saved without shots
+    private ShotTable lost;     // last time's answers that were never saved
 
     @Override
     public void runOpMode() {
@@ -76,7 +78,8 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
     private void tune(ShotPage page) {
         setup(hardwareMap);
         if (webPage()) page.open();
-        ShotTable code = startTable(), file = saved(tableName(), null), lost = saved(tableName() + "-unsaved", null);
+        ShotTable code = startTable(), file = saved(tableName(), null);
+        lost = saved(tableName() + "-unsaved", null);
         ShotTable[] from = {file, lost, code};      // Y goes through them
         int pick = file != null ? 0 : 2;
         ShotTable start = from[pick];
@@ -101,10 +104,11 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
         }
 
         ShotTuner t = new ShotTuner(mode, start, maxRpm());
+        boolean usedInMatches = pick == 0 || file == null && pick == 2;     // another start table must be saved even if it is fine
         boolean on = false, feeding = false, answered = false, lb = true, rb = true, rt = true, a = true, b = true, y = true, up = true, down = true, left = true, right = true;
-        double fired = 0, manual = t.distance();
+        double fired = 0, manual = t.distance(), measured = Double.NaN;
         String note = "";
-        ElapsedTime steady = new ElapsedTime(), alive = new ElapsedTime(), climb = new ElapsedTime(), shown = new ElapsedTime();
+        ElapsedTime steady = new ElapsedTime(), alive = new ElapsedTime(), climb = new ElapsedTime(), shown = new ElapsedTime(), seen = new ElapsedTime();
         ShotTable now = t.table();
         int known = -1;
         boolean fine = false, clash = false;
@@ -113,6 +117,8 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
         while (opModeIsActive()) {
             g.copy(gamepad1);       // the SDK changes gamepad1 at any moment, so one loop must look at one copy
             double sensor = distance();
+            if (!Double.isNaN(sensor)) { measured = sensor; seen.reset(); }
+            else if (seen.seconds() < .5) sensor = measured;    // a camera misses a frame now and then
             boolean hasSensor = !Double.isNaN(sensor);
 
             String web = page.command();     // one button from the page per loop, same meaning as on the gamepad
@@ -140,9 +146,11 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
                 else { t.record(fired, r); answered = true; feeding = false; note = "Noted: " + r + " at " + Math.round(fired) + " rpm"; }
             }
             if (g.b && !b || web.equals("undo")) {
+                int place = t.spot();
                 double rpm = t.undo();
-                note = rpm > 0 ? "Last answer removed. Answer again, or just shoot." : "Nothing to undo";
-                if (rpm > 0) { fired = rpm; answered = false; }
+                note = rpm <= 0 ? "Nothing to undo" : t.spot() == place ? "Last answer removed. Answer again, or just shoot."
+                        : "Last answer removed. Back at place " + (t.spot() + 1) + ": answer again, or drive there to shoot.";
+                if (rpm > 0) { fired = rpm; answered = false; feeding = false; }
                 manual = t.distance();
             }
             if (g.y && !y || web.equals("save")) note = save(t);
@@ -157,7 +165,7 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
                 note = "Flywheel stopped: rpm is " + Math.round(speed) + ". Check the encoder cable, motor direction and a jam.";
             }
             boolean ready = on && steady.seconds() > .15;
-            if (ready && note.startsWith("Wait") || on && note.startsWith("Press LB")) note = "";
+            if ((ready || !on) && note.startsWith("Wait") || on && (note.startsWith("Press LB") || note.startsWith("Flywheel stopped"))) note = "";
             if (!on || ready) climb.reset();
             boolean slow = climb.seconds() > 6;
             boolean trigger = g.right_trigger > .5;
@@ -168,6 +176,7 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
                     note = "";
                     if (hasSensor && t.shots() == 0) {
                         t.standAt(sensor);
+                        manual = t.distance();
                         if (Math.abs(t.nextRpm() - target) > readyRpm() / 2) { note = "Wait for READY: new rpm for this distance."; fired = 0; }
                     } else if (hasSensor && Math.abs(sensor - t.distance()) > 2 * distanceStep()) note = "Robot moved: go back to " + length(t.distance()) + " " + unit();
                     if (note.isEmpty()) {
@@ -188,17 +197,18 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
                 now = t.table();
                 if (known >= 0) backup(now, t.totalShots());
                 known = t.totalShots();
-                fine = t.tableFine();
+                fine = usedInMatches && t.tableFine();
                 clash = t.inconsistent();
             }
             if (page.watched() && shown.seconds() > .1) {
                 shown.reset();
-                page.show(state(t, start, now, on, ready, hasSensor, answered ? 0 : fired, slow && note.isEmpty() ? "slow" : note));
+                page.show(state(t, start, now, on, ready, hasSensor, answered ? 0 : fired, clash, fine,
+                        slow && (note.isEmpty() || note.startsWith("Noted") || note.startsWith("Wait") || note.startsWith("Last answer")) ? "slow" : note));
             }
 
             web(page);
             telemetry.addData("Place", "%d of %d: stand at %s %s%s", t.spot() + 1, t.spots(), length(t.distance()), unit(),
-                    hasSensor ? " (now " + length(sensor) + ")" : "");
+                    hasSensor ? " (now " + length(sensor) + ")" : Double.isNaN(measured) ? "" : " (the sensor sees nothing)");
             telemetry.addData("Flywheel", "%.0f / %.0f rpm  %s", rpm(), target, !on ? "OFF (LB)" : ready ? "READY" : "wait");
             telemetry.addData("Shots here", "%d of %d%s", t.shots(), t.need(), !t.spotDone() ? "" : t.allDone() ? "  DONE: Y to save" : "  DONE: RB, next place");
             if (t.shots() > 0) telemetry.addData("Best rpm here", "%.0f  (give or take %.0f)", t.bestRpm(), 2 * t.doubt() * t.bestRpm());
@@ -218,7 +228,7 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
         if (page.port() > 0) telemetry.addLine("Page: http://192.168.43.1:" + page.port() + " (phone hub: 192.168.49.1)");
     }
 
-    private String state(ShotTuner t, ShotTable start, ShotTable now, boolean on, boolean ready, boolean sensor, double fired, String note) {
+    private String state(ShotTuner t, ShotTable start, ShotTable now, boolean on, boolean ready, boolean sensor, double fired, boolean clash, boolean fine, String note) {
         String k = note.startsWith("Shoot first") ? "shoot" : note.startsWith("This was the last") ? "last" : note.startsWith("Last answer") ? "removed"
                 : note.startsWith("Nothing") ? "nothing" : note.startsWith("Press LB") ? "off" : note.startsWith("Flywheel stopped") ? "stopped" : note.equals("slow") ? "slow" : note.startsWith("Wait") ? "wait" : note.startsWith("Robot moved") ? "moved"
                 : note.startsWith("SAVED") ? "saved" : note.startsWith("No shots") ? "none" : note.startsWith("NOT SAVED") ? "failed" : "";
@@ -227,7 +237,7 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
         return String.format(Locale.US, "{\"place\":%d,\"places\":%d,\"distance\":%.3f,\"unit\":\"%s\",\"step\":%s,\"rpm\":%.0f,\"target\":%.0f,\"on\":%b,\"ready\":%b,"
                         + "\"shots\":%d,\"need\":%d,\"total\":%d,\"done\":%b,\"best\":%.0f,\"give\":%.0f,\"clash\":%b,\"fine\":%b,\"fired\":%.0f,\"sensor\":%b,\"note\":\"%s\",\"start\":%s,\"table\":%s,\"log\":[%s],\"java\":\"%s\"}",
                 t.spot() + 1, t.spots(), t.distance(), unit().replaceAll("[^\\p{L}0-9 ]", ""), number(distanceStep()), number(rpm()), target, on, ready,
-                t.shots(), t.need(), t.totalShots(), t.allDone(), t.bestRpm(), 2 * t.doubt() * t.bestRpm(), t.inconsistent(), t.tableFine(), fired, sensor, k, rows(start), rows(now), log, now.toJava());
+                t.shots(), t.need(), t.totalShots(), t.allDone(), t.bestRpm(), 2 * t.doubt() * t.bestRpm(), clash, fine, fired, sensor, k, rows(start), rows(now), log, now.toJava());
     }
 
     /** 1.37 m, but 137 cm. */
@@ -246,7 +256,7 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
     private void backup(ShotTable t, int shots) {
         File f = file(tableName() + "-unsaved");
         try {
-            if (shots > 0) t.save(f); else f.delete();
+            if (shots > 0) t.save(f); else if (lost != null) lost.save(f); else f.delete();
         } catch (IOException ignored) { }     // Y will show the reason
     }
 
@@ -255,6 +265,7 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
         try {
             t.table().save(file(tableName()));
             file(tableName() + "-unsaved").delete();
+            lost = null;
             return "SAVED. Copy it into your code too:\n" + t.table().toJava();
         } catch (IOException e) {
             return "NOT SAVED: " + e.getMessage();
