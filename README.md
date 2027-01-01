@@ -4,7 +4,7 @@ FTC shooter tuning. You shoot and press "scored", "short" or "long"; the program
 
 ![The page the robot opens on your phone](shot-tuner/page/page.png)
 
-**[Guide in English](shot-tuner/README.md)** · **[Инструкция на русском](shot-tuner/README.ru.md)** · [Download zip](https://tailwind-hive-shot.vercel.app/shot-tuner.zip) · [Shot simulator: start table and best angle](https://tailwind-hive-shot.vercel.app)
+**[Guide in English](shot-tuner/README.md)** · **[Инструкция на русском](shot-tuner/README.ru.md)** · [Download zip](https://github.com/adletseitenov/shot-tuner/releases/latest/download/shot-tuner.zip) · [Shot simulator: start table and best angle](https://tailwind-hive-shot.vercel.app)
 
 - New table: 4 places, 20 shots. Table that went off: 2 places, 12 shots.
 - Answer on the gamepad or on a phone. The page has its own port and does not touch FTC Dashboard, Panels or Limelight.

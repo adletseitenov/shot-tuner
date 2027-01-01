@@ -10,7 +10,7 @@
 
 ## Установка
 
-1. Скачайте [архив](https://tailwind-hive-shot.vercel.app/shot-tuner.zip) и распакуйте в корень проекта FtcRobotController, чтобы папка `TeamCode` объединилась с вашей.
+1. Скачайте [архив](https://github.com/adletseitenov/shot-tuner/releases/latest/download/shot-tuner.zip) и распакуйте в корень проекта FtcRobotController, чтобы папка `TeamCode` объединилась с вашей.
 2. Откройте `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/shottuner/SimpleShotTuner.java` и впишите:
    - имена моторов из конфигурации робота;
    - `TICKS_PER_REV`, тики энкодера на один оборот **маховика**. Мотор goBILDA 6000 об/мин напрямую: `28`. Маховик крутится в 1,5 раза быстрее мотора: `28 / 1.5`;

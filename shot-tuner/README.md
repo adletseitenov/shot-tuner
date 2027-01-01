@@ -10,7 +10,7 @@ Made by FTC team 24690 Tailwind. [На русском](README.ru.md)
 
 ## Install
 
-1. Download the [zip](https://tailwind-hive-shot.vercel.app/shot-tuner.zip) and unpack it into the root of your FtcRobotController project, so that its `TeamCode` folder merges with yours.
+1. Download the [zip](https://github.com/adletseitenov/shot-tuner/releases/latest/download/shot-tuner.zip) and unpack it into the root of your FtcRobotController project, so that its `TeamCode` folder merges with yours.
 2. Open `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/shottuner/SimpleShotTuner.java` and enter:
    - the motor names from your robot configuration;
    - `TICKS_PER_REV`, encoder ticks per turn of the **flywheel**. goBILDA 6000 rpm motor, direct: `28`. Flywheel turns 1.5 times faster than the motor: `28 / 1.5`;
