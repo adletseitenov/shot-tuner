@@ -8,7 +8,7 @@ import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
-import org.firstinspires.ftc.teamcode.pedro.Constants;
+import org.firstinspires.ftc.teamcode.pedroPathing.Constants;     // your Constants: change the folder here if yours is another one
 import org.firstinspires.ftc.teamcode.shottuner.EasyShotTuner;
 
 /**
