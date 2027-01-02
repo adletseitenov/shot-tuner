@@ -28,4 +28,4 @@ jobs:
       - uses: actions/setup-java@v6
         with: {distribution: temurin, java-version: 21}
       - run: cp -R lib/TeamCode sdk/
-      - run: cd sdk && chmod +x gradlew && ./gradlew --no-daemon :TeamCode:assembleDebug
+      - run: cd sdk && chmod +x gradlew && ./gradlew --no-daemon --stacktrace -Dorg.gradle.jvmargs=-Xmx4g :TeamCode:assembleDebug
