@@ -72,7 +72,14 @@ Before START check that the robot on the map is where it really stands. If not, 
 
 **Driving by itself** is off until you fill in `drive()` and `canDrive()`. It works only while X or the button on the page is held and stops when you let go. It goes around the HIVE and the FLOWERs, and if it finds no way it stays where it is. But it does not see people and other robots: stay ready to let go.
 
-Shooter not at the front? `shooterHeading()` returns 180 for the back. Robot size for the map: `robotSize()`, 18 inches by default.
+Shooter not at the front? `shooterHeading()` returns 180 for the back.
+
+The robot's length and width, and where the shooter is, are on the page under **Robot**. In code: `robotLength()`, `robotWidth()`, `shooterForward()`, `shooterLeft()`, inches. Distances are then measured from the shooter, not from the robot's centre, so your match code must do the same:
+
+```java
+// pose: {x, y, heading} of the robot's centre. The shooter is 2 in behind it. The result is in inches, times 2.54 = cm
+double inches = Field.distance(pose, Field.goal(red, far), -2, 0);
+```
 
 ## How to measure distance
 

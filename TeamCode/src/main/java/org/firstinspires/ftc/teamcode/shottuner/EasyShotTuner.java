@@ -32,7 +32,7 @@ import java.util.regex.Pattern;
 @TeleOp(name = "Shot Tuner", group = "tuning")
 public class EasyShotTuner extends ShotTunerOpMode {
     private static final Pattern NUMBER = Pattern.compile("\\d+(\\.\\d+)?");
-    private static final List<String> KEYS = Arrays.asList("n", "m1", "m2", "wk", "wheel", "grip", "ticks", "gear", "zm", "zw", "f1", "a1", "b1", "f2", "a2", "b2", "f3", "a3", "b3", "time", "max", "unit", "table");
+    private static final List<String> KEYS = Arrays.asList("n", "m1", "m2", "wk", "wheel", "grip", "ticks", "gear", "zm", "zw", "f1", "a1", "b1", "f2", "a2", "b2", "f3", "a3", "b3", "time", "max", "unit", "len", "wid", "sh", "sf", "sl", "table");
     /** A change of these needs a new check of the motors. */
     private static final List<String> WIRING = Arrays.asList("m1", "m2", "ticks", "gear", "zm", "zw", "f1", "a1", "b1", "f2", "a2", "b2", "f3", "a3", "b3");
     /** Until you have a table: a shooter with a 96 mm wheel. Another wheel needs other rpm for the same speed of the ball. */
@@ -56,7 +56,7 @@ public class EasyShotTuner extends ShotTunerOpMode {
         motors = new TreeSet<>(hw.getAllNames(DcMotorEx.class));
         servos = new TreeSet<>(hw.getAllNames(Servo.class));
         crs = new TreeSet<>(hw.getAllNames(CRServo.class));
-        String[] first = {"n", "1", "grip", "95", "ticks", "28", "gear", "0", "time", "0.4", "unit", "cm"};
+        String[] first = {"n", "1", "grip", "95", "ticks", "28", "gear", "0", "time", "0.4", "unit", "cm", "len", "457", "wid", "457", "sh", "0", "sf", "0", "sl", "0"};
         for (int i = 0; i < first.length; i += 2) p.setProperty(first[i], first[i + 1]);
         try (InputStream in = new FileInputStream(setupFile())) { p.load(in); } catch (IOException | RuntimeException ignored) { }
         if (!s("m2").isEmpty()) p.setProperty("n", "2");
@@ -177,6 +177,9 @@ public class EasyShotTuner extends ShotTunerOpMode {
         if (!any) return "f1";
         if (!(d("time") >= .05 && d("time") <= 3)) return "time";
         if (!s("max").isEmpty() && !(d("max") >= 300 && d("max") <= 30000)) return "max";
+        for (String k : new String[]{"len", "wid"}) if (!(d(k) >= 150 && d(k) <= 1000)) return k;
+        if (!(Math.abs(d("sf")) <= d("len") / 2)) return "sf";
+        if (!(Math.abs(d("sl")) <= d("wid") / 2)) return "sl";
         return table == null ? "table" : table.max() > (unit().equals("in") ? 150 : 380) ? "far" : "";      // longer than the field: wrong unit
     }
 
@@ -203,6 +206,18 @@ public class EasyShotTuner extends ShotTunerOpMode {
     protected String unit() { return s("unit").equals("in") ? "in" : "cm"; }
     @Override
     protected double distanceStep() { return unit().equals("in") ? 2 : 5; }
+    @Override
+    protected double robotLength() { return mm("len", 457); }
+    @Override
+    protected double robotWidth() { return mm("wid", 457); }
+    @Override
+    protected double shooterHeading() { return Double.isNaN(d("sh")) ? 0 : d("sh"); }
+    @Override
+    protected double shooterForward() { return mm("sf", 0); }
+    @Override
+    protected double shooterLeft() { return mm("sl", 0); }
+    /** The form is in millimetres, the map in inches. While a field is empty or wrong, the usual value. */
+    private double mm(String key, double usual) { return (Math.abs(d(key)) <= 1000 ? d(key) : usual) / 25.4; }
     /** One file for each unit, so that inches are never read as centimetres. */
     @Override
     protected String tableName() { return unit().equals("in") ? "shooter-in" : "shooter"; }

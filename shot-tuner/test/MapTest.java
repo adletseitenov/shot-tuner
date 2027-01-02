@@ -12,7 +12,7 @@ public class MapTest extends Bugs {
         protected void drive(double[] p) { to = p; if (p != null) drove++; }
     }
     static void ok(boolean b, String what) { say(what, b, ""); }
-    static boolean way(double[] a, double[] b, double size) { try { java.lang.reflect.Method m = Field.class.getDeclaredMethod("clear", double[].class, double[].class, double.class); m.setAccessible(true); return (Boolean) m.invoke(null, a, b, size); } catch (Exception e) { throw new RuntimeException(e); } }
+    static boolean way(double[] a, double[] b, double size) { try { java.lang.reflect.Method m = Field.class.getDeclaredMethod("clear", double[].class, double[].class, double[].class); m.setAccessible(true); return (Boolean) m.invoke(null, a, b, new double[]{size, size, 0, 0, 0}); } catch (Exception e) { throw new RuntimeException(e); } }
     static double far(double[] a, double[] b) { return Math.hypot(a[0] - b[0], a[1] - b[1]); }
 
     public static void main(String[] args) {
@@ -35,6 +35,26 @@ public class MapTest extends Bugs {
         ok(Math.abs(m[0] + b[0] - Field.SIZE) < .01 && Math.abs(m[1] + b[1] - Field.SIZE) < .01, "red and blue are the same field turned around");
         ok(Field.words(new double[]{58, 125, 0}, 2.54, "cm").startsWith("tile 3 from the left, 6 from the audience, 28 cm"), "words: " + Field.words(new double[]{58, 125, 0}, 2.54, "cm"));
 
+        // a long robot with the shooter off its centre, looking any way
+        for (double look : new double[]{0, 90, 180, -90, 30}) for (double f : new double[]{-6, 0, 4}) for (double l : new double[]{-3, 0, 5}) for (boolean red : new boolean[]{true, false}) for (boolean away : new boolean[]{true, false}) for (double d = 36; d <= 70; d += 2) {
+            double[] goal = Field.goal(red, away), rb = {17.7, 14.8, Math.toRadians(look), f, l}, p = Field.spot(d, goal, away, rb);
+            if (p == null) { ok(false, "no place at " + d + ", looks " + look); continue; }
+            if (Math.abs(Field.distance(p, goal, f, l) - d) > 1e-6) ok(false, "the shooter is not at " + d);
+            double[] o = Field.shooter(p, f, l);
+            double e = Math.atan2(goal[1] - o[1], goal[0] - o[0]) - p[2] - rb[2];
+            if (Math.abs(Math.sin(e)) > 1e-6 || Math.cos(e) < 0) ok(false, "the shooter does not look at the goal");
+            for (int i = 0; i < 4; i++) {
+                double[] c = Field.shooter(p, (i < 2 ? 1 : -1) * 17.7 / 2, (i % 2 == 0 ? 1 : -1) * 14.8 / 2);
+                if (Math.min(c[0], c[1]) < -1e-6 || Math.max(c[0], c[1]) > Field.SIZE + 1e-6) ok(false, "a corner in the wall");
+                if (Math.abs(c[0] - Field.SIZE / 2) < 25 - 1e-6 && Math.abs(c[1] - Field.SIZE / 2) < 19.5 - 1e-6) ok(false, "a corner in the HIVE");
+            }
+        }
+        double[] q0 = Field.shooter(new double[]{50, 60, Math.PI / 2}, 2, 3);
+        ok(Math.abs(q0[0] - 47) < 1e-9 && Math.abs(q0[1] - 62) < 1e-9, "robot looks away from the audience: forward is +y, left is -x");
+        ok(Field.spot(44, Field.goal(true, true), true, new double[]{18, 18, 0, 0, 0})[0] == Field.spot(44, Field.goal(true, true), true, 18)[0], "the old call still works");
+
+        test("distance from the shooter", () -> { M r = new M() { protected double shooterForward() { return -4; } }; r.at = new double[]{58, 125, -Math.PI / 2}; start(r);
+            q.add(() -> say("shooter 4 in behind the centre: 10 cm farther", r.s().contains("now 123"), r.s())); run(r); });
         test("own distance", () -> { M r = new M(); r.at = new double[]{58, 125, -Math.PI / 2}; start(r); shot(r); press(() -> r.gamepad1.a = true);
             q.add(() -> say("distance comes from the robot's position", r.s().contains("stand at 112 cm") && r.s().contains("now 112"), r.s())); run(r); });
         test("hold to drive", () -> { M r = new M(); start(r); q.add(() -> say("does not drive by itself", r.drove == 0, "")); q.add(() -> r.gamepad1.x = true); int[] k = {0};

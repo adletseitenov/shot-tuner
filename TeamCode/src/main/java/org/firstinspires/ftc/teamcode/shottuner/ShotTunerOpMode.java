@@ -49,8 +49,8 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
     protected double maxRpm() { return 6000; }
     /**
      * Where the robot is, for the map on the page: {x, y, heading} in Pedro Pathing field coordinates, inches and radians.
-     * null = no localization. Called every loop, also before START: update your localizer here. Use the place of the
-     * shooter axis if it is far from the robot centre. The distance to the goal is then worked out by itself.
+     * null = no localization. Called every loop, also before START: update your localizer here. This is the robot's
+     * centre; shooterForward() and shooterLeft() say where the shooter is. The distance to the goal is worked out by itself.
      */
     protected double[] pose() { return null; }
     /** true = the robot can drive to a place by itself: fill in drive() and pose(). It drives only while X is held. */
@@ -63,6 +63,16 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
     protected double distance() { return Double.NaN; }
     /** The longer side of the robot, inches. The map looks for places where it fits. */
     protected double robotSize() { return 18; }
+    /** Front to back and side to side, inches, if the robot is not a square. */
+    protected double robotLength() { return robotSize(); }
+    protected double robotWidth() { return robotSize(); }
+    /**
+     * From the robot's centre to the shooter axis, inches; minus = behind, or to the right. Distances are measured from
+     * there, so do the same in a match: Field.distance(pose, goal, forward, left).
+     */
+    protected double shooterForward() { return 0; }
+    protected double shooterLeft() { return 0; }
+    private double[] robot() { return new double[]{robotLength(), robotWidth(), Math.toRadians(shooterHeading()), shooterForward(), shooterLeft()}; }
     /** {x, y} on the floor that your distances are measured to, inches. far = the side away from the audience. */
     protected double[] goal(boolean red, boolean far) { return Field.goal(red, far); }
     /** One press of the D-pad. */
@@ -204,7 +214,7 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
             double sensor = distance();
             if (Double.isNaN(sensor) && pose != null && map) {
                 double[] goal = goal(red, pose[1] > Field.SIZE / 2);
-                sensor = Math.hypot(goal[0] - pose[0], goal[1] - pose[1]) * Field.perInch(unit());
+                sensor = Field.distance(pose, goal, shooterForward(), shooterLeft()) * Field.perInch(unit());
             }
             if (!Double.isNaN(sensor)) { measured = sensor; seen.reset(); }
             else if (seen.seconds() < .5) sensor = measured;    // a camera misses a frame now and then
@@ -241,7 +251,7 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
                 String[] q = web.split(" ");
                 double x1 = Double.parseDouble(q[1]), y1 = Double.parseDouble(q[2]);
                 boolean away = y1 > Field.SIZE / 2;
-                double[] goal = goal(red, away), p = Field.picked(x1, y1, goal, away, robotSize());
+                double[] goal = goal(red, away), p = Field.picked(x1, y1, goal, away, robot());
                 if (t.shots() > 0 || feeding) note = "This place already has answers: finish it first.";
                 else if (p == null) note = "Not there: no room, or the cell cannot be hit from there.";
                 else {
@@ -281,13 +291,13 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
             if (chosenAt != t.spot()) chosen = null;
             if (!map) spot = null;
             else if ((t.shots() > 0 || fired > 0) && stood[t.spot()] != null) { spot = stood[t.spot()]; spotFor = Double.NaN; }
-            else if (chosen != null) { spot = facing(chosen); spotFor = Double.NaN; }
+            else if (chosen != null) { spot = chosen; spotFor = Double.NaN; }
             else if (spotFor != t.distance() || spotRed != red || spotFar != far) {     // takes a moment, so only when something changed
                 spotFor = t.distance(); spotRed = red; spotFar = far;
-                spot = facing(Field.spot(spotFor / Field.perInch(unit()), goal(red, far), far, robotSize()));
+                spot = Field.spot(spotFor / Field.perInch(unit()), goal(red, far), far, robot());
                 if (spot == null && fitted != t.spot() && t.shots() == 0 && fired <= 0) {       // a new place that is too far for the field: take the farthest one
                     for (double d = spotFor / Field.perInch(unit()); spot == null && d > 24; d -= .5) {
-                        spot = facing(Field.spot(d, goal(red, far), far, robotSize()));
+                        spot = Field.spot(d, goal(red, far), far, robot());
                         if (spot != null) { manual = d * Field.perInch(unit()); t.standAt(manual); spotFor = t.distance(); }
                     }
                 }
@@ -299,7 +309,7 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
                 if (pose == null) note = "Cannot drive: the robot does not know where it is.";
                 else if (spot == null) note = "Cannot drive: there is no place for this distance.";
                 else if (Math.min(Math.min(pose[0], pose[1]), Field.SIZE - Math.max(pose[0], pose[1])) < 3) note = "Cannot drive: the robot is off the field on the map. Check the starting pose in your code.";
-                else if ((going = Field.clear(pose, spot, robotSize()) ? spot : Field.around(pose, spot, robotSize())) == null) note = "Cannot drive: the HIVE or a FLOWER is in the way. Go around it with the sticks.";
+                else if ((going = Field.clear(pose, spot, robot()) ? spot : Field.around(pose, spot, robot())) == null) note = "Cannot drive: the HIVE or a FLOWER is in the way. Go around it with the sticks.";
                 else { end = spot; note = ""; }
             }
             gx = g.x;
@@ -309,7 +319,7 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
                 going = null;       // a new position: the way was checked from the old one
                 note = "Cannot drive: the robot's position jumped. Check it on the map, then press X again.";
             }
-            if (going != null && going != end && Math.hypot(pose[0] - going[0], pose[1] - going[1]) < 2.5 && Field.clear(pose, end, robotSize())) going = end;     // round the corner
+            if (going != null && going != end && Math.hypot(pose[0] - going[0], pose[1] - going[1]) < 2.5 && Field.clear(pose, end, robot())) going = end;     // round the corner
             last = pose;
             drive(going);
 
@@ -442,14 +452,12 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
     private String field(double[] spot, boolean chosen, boolean going) {
         if (Field.perInch(unit()) == 0) return "";
         double[] goal = goal(red, far);
-        return String.format(Locale.US, ",\"field\":{\"red\":%b,\"far\":%b,\"size\":%s,\"unit\":\"%s\",\"per\":%s,\"goal\":[%.2f,%.2f],\"spot\":%s,\"pose\":%s,\"picked\":%b,\"auto\":%b,\"going\":%b,\"shooter\":%s}",
-                red, far, number(robotSize()), unit().replaceAll("[^\\p{L}0-9 ]", ""), number(Field.perInch(unit())), goal[0], goal[1], place(spot), place(pose), chosen, canDrive(), going, number(shooterHeading()));
+        return String.format(Locale.US, ",\"field\":{\"red\":%b,\"far\":%b,\"size\":[%s,%s],\"at\":[%s,%s],\"unit\":\"%s\",\"per\":%s,\"goal\":[%.2f,%.2f],\"spot\":%s,\"pose\":%s,\"picked\":%b,\"auto\":%b,\"going\":%b,\"shooter\":%s}",
+                red, far, number(robotLength()), number(robotWidth()), number(shooterForward()), number(shooterLeft()), unit().replaceAll("[^\\p{L}0-9 ]", ""), number(Field.perInch(unit())), goal[0], goal[1], place(spot), place(pose), chosen, canDrive(), going, number(shooterHeading()));
     }
 
     private static String place(double[] p) { return p == null ? "null" : String.format(Locale.US, "[%.2f,%.2f,%.3f]", p[0], p[1], p[2]); }
 
-    /** The robot's own heading there, so that the shooter looks at the goal. */
-    private double[] facing(double[] p) { return p == null ? null : new double[]{p[0], p[1], Math.atan2(Math.sin(p[2] - Math.toRadians(shooterHeading())), Math.cos(p[2] - Math.toRadians(shooterHeading())))}; }
 
     private static double[] checked(double[] p) {
         if (p == null || p.length < 3) return null;

@@ -52,6 +52,10 @@ public class EasyTest extends Stand {
         press("go"); quiet(.3); ok(!LinearOpMode.started, "an empty form cannot be started");
         set("m1", "shooterLeft"); until("\"missing\":\"wk\"", 2); set("n", "2"); until("\"missing\":\"m2\"", 2); set("m2", "shooterLeft"); quiet(.3); until("\"missing\":\"m2\"", 2); set("n", "1"); until("\"missing\":\"wk\"", 2); ok(last.contains("\"m2\":\"\""), "one motor: the second is forgotten"); set("wk", "goBILDA Hogback|96"); until("\"missing\":\"f1\"", 2); ok(last.contains("\"wheel\":\"96\""), "a wheel from the list"); set("grip", "10"); until("\"missing\":\"grip\"", 2); set("grip", "95"); set("wk", "?"); until("\"missing\":\"wheel\"", 2); set("wheel", "48"); until("\"missing\":\"f1\"", 2); ok(true, "");
         set("f1", "kicker"); until("\"missing\":\"a1\"", 2); set("a1", "0"); set("b1", "0"); until("\"missing\":\"b1\"", 2); set("b1", "0,5"); until("\"missing\":\"\"", 2);
+        ok(last.contains("\"len\":\"457\"") && last.contains("\"size\":[17.99"), "an 18 inch robot at first");
+        set("len", "4500"); until("\"missing\":\"len\"", 2); set("len", "450"); set("wid", "376"); set("sf", "-300"); until("\"missing\":\"sf\"", 2); set("sf", "-50"); set("sl", "12,7"); set("sh", "180"); until("\"shooter\":180", 2);
+        ok(last.contains("\"missing\":\"\"") && last.replaceAll("(?s).*\"size\":\\[([0-9.]+),([0-9.]+)\\],\"at\":\\[([-0-9.]+),([0-9.]+).*", "$1 $2 $3 $4").matches("17\\.7\\d* 14\\.8\\d* -1\\.9\\d* 0?\\.5\\d*"), "size and shooter go to the map: " + last.replaceAll("(?s).*(\"size\".{60}).*", "$1"));
+        set("len", "457"); set("wid", "457"); set("sf", "0"); set("sl", "0"); set("sh", "0");
         set("gear", "1"); until("\"missing\":\"zm\"", 2); set("zm", "20"); set("zw", "40"); until("\"missing\":\"\"", 2); set("gear", "0");
         set("f2", "shooterLeft"); until("\"missing\":\"f2\"", 2); set("f2", "kicker"); until("\"missing\":\"f2\"", 2); set("f2", "intake"); until("\"missing\":\"\"", 2);
         press("go"); until("\"ask\"", 2); OpModeManagerImpl.ONE.initOpMode("$Stop$Robot$"); until("\"off\":true", 3); press("open/0"); until("\"form\"", 4);

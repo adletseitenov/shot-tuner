@@ -22,43 +22,68 @@ public final class Field {
         return new double[]{MID + (red ? -12.76 : 12.76), MID + (far ? 10 : -10)};
     }
 
+    /** Where the shooter axis is when the robot's centre is at pose. forward, left: from the centre to the axis, inches. */
+    public static double[] shooter(double[] pose, double forward, double left) {
+        double c = Math.cos(pose[2]), s = Math.sin(pose[2]);
+        return new double[]{pose[0] + c * forward - s * left, pose[1] + s * forward + c * left};
+    }
+
+    /** From the shooter axis to the goal, inches. Use the same in a match as in tuning. */
+    public static double distance(double[] pose, double[] goal, double forward, double left) {
+        double[] p = shooter(pose, forward, left);
+        return Math.hypot(goal[0] - p[0], goal[1] - p[1]);
+    }
+
+    /** A square robot with the shooter in the middle, looking forward. */
+    public static double[] spot(double distance, double[] goal, boolean far, double robot) { return spot(distance, goal, far, new double[]{robot, robot, 0, 0, 0}); }
+
+    /** The pose of the robot's centre with the shooter axis at x, y and looking at the goal. */
+    private static double[] stand(double x, double y, double[] goal, double[] robot) {
+        double h = Math.atan2(goal[1] - y, goal[0] - x) - robot[2];
+        h = Math.atan2(Math.sin(h), Math.cos(h));
+        double[] p = shooter(new double[]{x, y, h}, -robot[3], -robot[4]);
+        return new double[]{p[0], p[1], h};
+    }
+
     /**
-     * {x, y, heading} at this distance from the goal, facing it: straight ahead if there is room, else as little to the
+     * The robot is {length, width, where the shooter looks from the front in radians, shooter forward, left of the centre}.
+     * Gives {x, y, heading} of its centre with the shooter at this distance from the goal, facing it: straight ahead if there is room, else as little to the
      * side as possible, and 1.5 inches from everything if that works. null = a robot of this size does not fit anywhere.
      */
-    public static double[] spot(double distance, double[] goal, boolean far, double robot) {
+    public static double[] spot(double distance, double[] goal, boolean far, double[] robot) {
         int outside = goal[0] < MID ? -1 : 1;
         for (double air = 1.5; air >= 0; air -= 1.5)
         for (int a = 0; a <= MAX_ANGLE; a++)
             for (int side = outside, i = 0; i < 2; i++, side = -side) {
                 double r = Math.toRadians(a), x = goal[0] + side * distance * Math.sin(r), y = goal[1] + (far ? 1 : -1) * distance * Math.cos(r);
-                double heading = Math.atan2(goal[1] - y, goal[0] - x);
-                if (fits(x, y, heading, robot + 2 * air)) return new double[]{x, y, heading};
+                double[] p = stand(x, y, goal, robot);
+                if (fits(p[0], p[1], p[2], robot[0] + 2 * air, robot[1] + 2 * air)) return p;
             }
         return null;
     }
 
-    /** The place somebody picked on the map, or null if the robot does not fit there or the raised cell faces elsewhere. */
-    static double[] picked(double x, double y, double[] goal, boolean far, double robot) {
-        double out = (far ? 1 : -1) * (y - goal[1]), heading = Math.atan2(goal[1] - y, goal[0] - x);
-        if (out <= 0 || Math.toDegrees(Math.atan2(Math.abs(x - goal[0]), out)) > MAX_ANGLE + 2 || !fits(x, y, heading, robot)) return null;
-        return new double[]{x, y, heading};
+    /** The place for the shooter somebody picked on the map; gives the pose of the robot's centre, or null if the robot does not fit there or the raised cell faces elsewhere. */
+    static double[] picked(double x, double y, double[] goal, boolean far, double[] robot) {
+        double out = (far ? 1 : -1) * (y - goal[1]);
+        double[] p = stand(x, y, goal, robot);
+        if (out <= 0 || Math.toDegrees(Math.atan2(Math.abs(x - goal[0]), out)) > MAX_ANGLE + 2 || !fits(p[0], p[1], p[2], robot[0], robot[1])) return null;
+        return p;
     }
 
     /** Is the straight way free of the HIVE and the FLOWERs, if the robot turns evenly on it? Other robots are not seen. */
-    static boolean clear(double[] from, double[] to, double robot) {
+    static boolean clear(double[] from, double[] to, double[] robot) {
         double turn = Math.atan2(Math.sin(to[2] - from[2]), Math.cos(to[2] - from[2]));
         int n = (int) Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1])) + 1;
         for (int i = 0; i <= n; i++) {
             double x = from[0] + (to[0] - from[0]) * i / n, y = from[1] + (to[1] - from[1]) * i / n;
-            if (Math.hypot(Math.max(0, Math.abs(x - MID) - 25), Math.max(0, Math.abs(y - MID) - 19.5)) < .71 * robot) return false;
-            for (double[] f : FLOWERS) if (gap(f, x, y, from[2] + turn * i / n, robot / 2) < 2.6) return false;       // corners, too
+            if (Math.hypot(Math.max(0, Math.abs(x - MID) - 25), Math.max(0, Math.abs(y - MID) - 19.5)) < .502 * Math.hypot(robot[0], robot[1])) return false;
+            for (double[] f : FLOWERS) if (gap(f, x, y, from[2] + turn * i / n, robot[0], robot[1]) < 2.6) return false;       // corners, too
         }
         return true;
     }
 
     /** The point to drive through when the straight way is blocked: the shortest way with one corner. null = none. */
-    static double[] around(double[] from, double[] to, double robot) {
+    static double[] around(double[] from, double[] to, double[] robot) {
         double[] best = null, turns = {to[2], from[2], 0, Math.PI / 2, Math.PI, -Math.PI / 2};
         double shortest = Double.MAX_VALUE;
         for (double x = 8; x < SIZE; x += 4) for (double y = 8; y < SIZE; y += 4) {
@@ -66,7 +91,7 @@ public final class Field {
             if (way >= shortest) continue;
             for (double turn : turns) {
                 double[] p = {x, y, turn};
-                if (!fits(x, y, turn, robot) || !clear(from, p, robot) || !clear(p, to, robot)) continue;
+                if (!fits(x, y, turn, robot[0], robot[1]) || !clear(from, p, robot) || !clear(p, to, robot)) continue;
                 shortest = way;
                 best = p;
                 break;
@@ -75,18 +100,18 @@ public final class Field {
         return best;
     }
 
-    static boolean fits(double x, double y, double heading, double robot) {
-        double c = Math.cos(heading), s = Math.sin(heading), half = robot / 2, reach = half * (Math.abs(c) + Math.abs(s));
-        if (x < reach || y < reach || x > SIZE - reach || y > SIZE - reach) return false;
-        if (Math.abs(x - MID) < 25 + reach && Math.abs(y - MID) < 19.5 + reach) return false;       // the HIVE frame
-        for (double[] f : FLOWERS) if (gap(f, x, y, heading, half) < 2.6) return false;
+    static boolean fits(double x, double y, double heading, double length, double width) {
+        double c = Math.abs(Math.cos(heading)) / 2, s = Math.abs(Math.sin(heading)) / 2, rx = c * length + s * width, ry = s * length + c * width;
+        if (x < rx || y < ry || x > SIZE - rx || y > SIZE - ry) return false;
+        if (Math.abs(x - MID) < 25 + rx && Math.abs(y - MID) < 19.5 + ry) return false;       // the HIVE frame
+        for (double[] f : FLOWERS) if (gap(f, x, y, heading, length, width) < 2.6) return false;
         return true;
     }
 
     /** From the middle of a FLOWER to the robot's side. */
-    private static double gap(double[] flower, double x, double y, double heading, double half) {
+    private static double gap(double[] flower, double x, double y, double heading, double length, double width) {
         double c = Math.cos(heading), s = Math.sin(heading), dx = flower[0] - x, dy = flower[1] - y;
-        return Math.hypot(Math.max(0, Math.abs(dx * c + dy * s) - half), Math.max(0, Math.abs(dy * c - dx * s) - half));
+        return Math.hypot(Math.max(0, Math.abs(dx * c + dy * s) - length / 2), Math.max(0, Math.abs(dy * c - dx * s) - width / 2));
     }
 
     /** "tile 3 from the left, 6 from the audience, 27 cm from its left and 12 cm from its near edge". perInch: 2.54 for cm. */
