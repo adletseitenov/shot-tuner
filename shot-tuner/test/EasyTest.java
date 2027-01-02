@@ -50,7 +50,7 @@ public class EasyTest extends Stand {
         ok(press("open/0"), "open"); until("\"form\"", 4);
         ok(last.contains("\"missing\":\"m1\"") && last.contains("\"shooterLeft\"") && last.contains("\"servos\":[\"kicker\"]"), "names from the robot configuration");
         press("go"); quiet(.3); ok(!LinearOpMode.started, "an empty form cannot be started");
-        set("m1", "shooterLeft"); until("\"missing\":\"wheel\"", 2); set("n", "2"); until("\"missing\":\"m2\"", 2); set("m2", "shooterLeft"); quiet(.3); until("\"missing\":\"m2\"", 2); set("n", "1"); until("\"missing\":\"wheel\"", 2); ok(last.contains("\"m2\":\"\""), "one motor: the second is forgotten"); set("wheel", "48"); until("\"missing\":\"f1\"", 2); ok(true, "");
+        set("m1", "shooterLeft"); until("\"missing\":\"wk\"", 2); set("n", "2"); until("\"missing\":\"m2\"", 2); set("m2", "shooterLeft"); quiet(.3); until("\"missing\":\"m2\"", 2); set("n", "1"); until("\"missing\":\"wk\"", 2); ok(last.contains("\"m2\":\"\""), "one motor: the second is forgotten"); set("wk", "goBILDA Hogback|96"); until("\"missing\":\"f1\"", 2); ok(last.contains("\"wheel\":\"96\""), "a wheel from the list"); set("grip", "10"); until("\"missing\":\"grip\"", 2); set("grip", "95"); set("wk", "?"); until("\"missing\":\"wheel\"", 2); set("wheel", "48"); until("\"missing\":\"f1\"", 2); ok(true, "");
         set("f1", "kicker"); until("\"missing\":\"a1\"", 2); set("a1", "0"); set("b1", "0"); until("\"missing\":\"b1\"", 2); set("b1", "0,5"); until("\"missing\":\"\"", 2);
         set("gear", "1"); until("\"missing\":\"zm\"", 2); set("zm", "20"); set("zw", "40"); until("\"missing\":\"\"", 2); set("gear", "0");
         set("f2", "shooterLeft"); until("\"missing\":\"f2\"", 2); set("f2", "kicker"); until("\"missing\":\"f2\"", 2); set("f2", "intake"); until("\"missing\":\"\"", 2);
@@ -88,7 +88,8 @@ public class EasyTest extends Stand {
         press("flyon"); until("\"ready\":true", 8); ok(wheel > 2000, "throws outwards " + wheel);
         press("shoot"); until("\"fired\":2", 2); ok(balls == 2, "one ball " + balls); until("\"feeding\":false", 2); ok(arm == 0 && intake.power == 0, "everything is back");
         ok(last.contains("\"feed\":0.55"), "0.4 s and 0.15 s for the gate"); press("none"); until("\"fired\":0", 2); ok(last.contains("\"feed\":0.65") && last.contains("\"shots\":0"), "no ball: feeds longer, no answer");
-        press("shoot"); quiet(.08); ok(arm > .4 && intake.power == 0, "the gate first"); quiet(.3); ok(intake.power == -1, "then the intake"); until("\"fired\":2", 2); until("\"feeding\":false", 2); press("two"); until("\"feed\":0.55", 2); ok(!last.contains("\"fired\":0"), "two balls: still asks where the first one went");
+        press("shoot"); quiet(.08); ok(arm > .4 && intake.power == 0, "the gate first"); quiet(.3); ok(intake.power == -1, "then the intake"); until("\"fired\":2", 2); until("\"feeding\":false", 2); until("\"dip\":0.", 4); double dip = Double.parseDouble(last.replaceAll("(?s).*\"dip\":([0-9.]+).*", "$1")); ok(dip > .06 && dip < .2 && !last.contains("\"back\":-1"), "slowed down by " + dip);
+        press("two"); until("\"feed\":0.55", 2); ok(!last.contains("\"fired\":0"), "two balls: still asks where the first one went");
         press("hit"); until("\"shots\":1", 2);
         quiet(1.9); ok(state().contains("\"on\":false") && last.contains("nophone"), "phone gone: the flywheel stops");
         press("flyon"); until("\"ready\":true", 8); ask("GET", "/state/other", ""); quiet(1.7); ask("GET", "/state/other", "");

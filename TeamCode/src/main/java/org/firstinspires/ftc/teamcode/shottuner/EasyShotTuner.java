@@ -32,12 +32,12 @@ import java.util.regex.Pattern;
 @TeleOp(name = "Shot Tuner", group = "tuning")
 public class EasyShotTuner extends ShotTunerOpMode {
     private static final Pattern NUMBER = Pattern.compile("\\d+(\\.\\d+)?");
-    private static final List<String> KEYS = Arrays.asList("n", "m1", "m2", "wheel", "ticks", "gear", "zm", "zw", "f1", "a1", "b1", "f2", "a2", "b2", "f3", "a3", "b3", "time", "max", "unit", "table");
+    private static final List<String> KEYS = Arrays.asList("n", "m1", "m2", "wk", "wheel", "grip", "ticks", "gear", "zm", "zw", "f1", "a1", "b1", "f2", "a2", "b2", "f3", "a3", "b3", "time", "max", "unit", "table");
     /** A change of these needs a new check of the motors. */
     private static final List<String> WIRING = Arrays.asList("m1", "m2", "ticks", "gear", "zm", "zw", "f1", "a1", "b1", "f2", "a2", "b2", "f3", "a3", "b3");
     /** Until you have a table: a shooter with a 96 mm wheel. Another wheel needs other rpm for the same speed of the ball. */
     private static final double[] EXAMPLE_CM = {85, 100, 120, 150, 200}, EXAMPLE_RPM = {2380, 2265, 2290, 2425, 2700};
-    private static final double EXAMPLE_WHEEL = 96, GATE = .15;
+    private static final double EXAMPLE_WHEEL = 96, EXAMPLE_GRIP = 95, GATE = .15;
 
     private final Properties p = new Properties();
     private HardwareMap hw;
@@ -56,7 +56,7 @@ public class EasyShotTuner extends ShotTunerOpMode {
         motors = new TreeSet<>(hw.getAllNames(DcMotorEx.class));
         servos = new TreeSet<>(hw.getAllNames(Servo.class));
         crs = new TreeSet<>(hw.getAllNames(CRServo.class));
-        String[] first = {"n", "1", "ticks", "28", "gear", "0", "time", "0.4", "unit", "cm"};
+        String[] first = {"n", "1", "grip", "95", "ticks", "28", "gear", "0", "time", "0.4", "unit", "cm"};
         for (int i = 0; i < first.length; i += 2) p.setProperty(first[i], first[i + 1]);
         try (InputStream in = new FileInputStream(setupFile())) { p.load(in); } catch (IOException | RuntimeException ignored) { }
         if (!s("m2").isEmpty()) p.setProperty("n", "2");
@@ -78,6 +78,7 @@ public class EasyShotTuner extends ShotTunerOpMode {
         value = value.trim();
         if (value.equals(s(key))) return false;
         p.setProperty(key, value);
+        if (key.equals("wk")) p.setProperty("wheel", value.contains("|") ? value.substring(value.indexOf('|') + 1) : "");    // "goBILDA Hogback|96"
         if (key.equals("n") && !value.equals("2")) { p.setProperty("m2", ""); p.remove("checked"); }
         if (key.equals("m2") && !value.isEmpty()) p.setProperty("n", "2");
         if (key.equals("m2") || key.equals("m1")) p.setProperty("r2", yes("r1") ? "0" : "1");      // two motors of one wheel mostly look at each other
@@ -88,16 +89,16 @@ public class EasyShotTuner extends ShotTunerOpMode {
         if (WIRING.contains(key)) p.remove("checked");
         store();
         read();
-        return key.equals("table") || key.equals("unit") || key.equals("wheel");
+        return key.equals("table") || key.equals("unit") || key.equals("wheel") || key.equals("wk") || key.equals("grip");
     }
 
     private void read() {
         table = null;
         if (!s("table").isEmpty()) { table = parse(s("table")); return; }
         double wheel = d("wheel"), cm = unit().equals("in") ? 1 / 2.54 : 1;
-        if (!(wheel >= 30 && wheel <= 250)) return;
+        if (!(wheel >= 30 && wheel <= 250) || !gripFine()) return;
         double[] x = EXAMPLE_CM.clone(), r = EXAMPLE_RPM.clone();
-        for (int i = 0; i < x.length; i++) { x[i] = Math.round(x[i] * cm); r[i] = Math.round(r[i] * EXAMPLE_WHEEL / wheel / 10) * 10; }
+        for (int i = 0; i < x.length; i++) { x[i] = Math.round(x[i] * cm); r[i] = Math.round(r[i] * EXAMPLE_WHEEL / wheel * EXAMPLE_GRIP / d("grip") / 10) * 10; }
         table = new ShotTable(x, r);
     }
 
@@ -146,12 +147,15 @@ public class EasyShotTuner extends ShotTunerOpMode {
     }
     private boolean yes(String key) { return p.getProperty(key, "").equals("1"); }
     private String s(String key) { return p.getProperty(key, ""); }
+    private boolean gripFine() { return d("grip") >= 30 && d("grip") <= 120; }
     private boolean isServo(int i) { return servos.contains(s("f" + i)) && !motors.contains(s("f" + i)); }
 
     @Override
     String missing() {
         if (!motors.contains(s("m1"))) return "m1";
         if (s("n").equals("2") && (!motors.contains(s("m2")) || s("m2").equals(s("m1")))) return "m2";
+        if (!gripFine()) return "grip";
+        if (s("table").isEmpty() && s("wk").isEmpty() && s("wheel").isEmpty()) return "wk";
         if (s("table").isEmpty() && table == null || !s("wheel").isEmpty() && !(d("wheel") >= 30 && d("wheel") <= 250)) return "wheel";
         if (!(d("ticks") >= 1 && d("ticks") <= 100000)) return "ticks";
         if (yes("gear")) {

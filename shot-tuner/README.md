@@ -15,9 +15,11 @@ No code needed for one or two flywheel motors and up to three motors or servos t
 1. Download the [zip](https://github.com/adletseitenov/shot-tuner/releases/latest/download/shot-tuner.zip), unpack it into the root of your FtcRobotController project, so that its `TeamCode` folder merges with yours, and load the code onto the robot.
 2. Optional, but better: work out a start table on the [website](https://tailwind-hive-shot.vercel.app) while you still have internet. Enter your own robot there first, or you will copy our robot's numbers. Then press "Copy the table for Shot Tuner". Without it the page starts from an example table for the diameter of your wheel.
 3. Connect the Driver Station as usual. Connect a laptop to the robot's Wi-Fi and open `http://192.168.43.1:24690` (on an Android phone as Robot Controller: `http://192.168.49.1:24690`).
-4. Press "Start tuning the shooter" and fill in the form: which motors, the diameter of the wheel, what feeds the ball. Names are chosen from your robot configuration. The robot remembers it.
+4. Press "Start tuning the shooter" and fill in the form: which motors, which wheel (goBILDA Hogback, Rhino, Gecko, REV, AndyMark, or your own diameter), what feeds the ball. Names are chosen from your robot configuration. The robot remembers it.
 5. Press Start. The first time the page checks the motors: it turns the flywheel slowly, sees whether the speed is measured, and shows two moving pictures: choose the one that looks like your wheel. If two motors hold each other, it turns one round by itself. Then it tries every part that feeds, one at a time.
 6. Then the page tells you what to do: put the robot on the place, start the flywheel, Shoot, answer. No ball came out, or two? Press that button and the feeding time changes. At the end save and copy the table.
+
+**Grip and weight of the wheel:** you need not know them. How well the rubber grips changes the rpm, and the shots find that. The weight shows in how much a ball slows the flywheel: after every shot the page shows the slowdown and how soon the next ball can go.
 
 The page opens by itself whenever no program is running, and closes as soon as any program starts. Everything can also be done from the Driver Station and the gamepad.
 

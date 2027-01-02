@@ -57,7 +57,7 @@ public class Stand {
         HardwareMap.all.put("shooterRight", right);
         HardwareMap.all.put("leftFront", wheelFront);
         HardwareMap.all.put("intake", intake);
-        HardwareMap.all.put("kicker", (Servo) v -> { if (v > .4 && arm <= .4) { balls++; wheel *= .9; } arm = v; });
+        HardwareMap.all.put("kicker", (Servo) v -> { if (v > .4 && arm <= .4) { balls++; wheel *= .8; } arm = v; });
         LinearOpMode.tick = () -> { world(); ElapsedTime.now = System.nanoTime() / 1e9; try { Thread.sleep(20); } catch (InterruptedException e) { LinearOpMode.stopped = true; } };
         OpModeManagerImpl.programs.put("Shot Tuner", both ? Driving::new : EasyShotTuner::new);
         OpModeManagerImpl.programs.put("Match", () -> new LinearOpMode() { public void runOpMode() { while (opModeInInit() || opModeIsActive()) { } } });

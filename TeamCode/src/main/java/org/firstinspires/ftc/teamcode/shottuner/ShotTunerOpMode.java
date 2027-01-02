@@ -165,7 +165,7 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
                     file = saved(tableName(), null);
                     lost = saved(tableName() + "-unsaved", null);
                     from = new ShotTable[]{file, lost, code};
-                    picked = q[1].equals("table") || q[1].equals("wheel");       // just typed in: that is the one to start from
+                    picked = q[1].matches("table|wheel|wk|grip");       // just typed in: that is the one to start from
                     pick = file != null && !picked ? 0 : 2;
                     start = from[pick];
                     map = Field.perInch(unit()) > 0;
@@ -195,6 +195,7 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
         boolean remote = false, pageShot = false;      // the page started the flywheel; it is shooting
         ElapsedTime pulse = new ElapsedTime();
         boolean fine = false, clash = false;
+        Dip dip = new Dip();
 
         Gamepad g = new Gamepad();
         while (opModeIsActive() && !page.stopped()) {
@@ -344,6 +345,7 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
                         feeding = true;
                         fired = target;
                         answered = false;
+                        dip.start(target);
                     }
                 }
             }
@@ -352,6 +354,8 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
             feedingNow = feeding;
             setRpm(target);
             feed(feeding);
+
+            dip.look(speed, target, readyRpm(), feedSeconds() + 1.5);
 
             lb = g.left_bumper; rb = g.right_bumper; rt = trigger; a = g.a; b = g.b; y = g.y;
             up = g.dpad_up; down = g.dpad_down; left = g.dpad_left; right = g.dpad_right;
@@ -365,7 +369,7 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
             }
             if (page.watched() && shown.seconds() > .1) {
                 shown.reset();
-                page.show(state(t, start, now, on, ready, hasSensor, answered ? 0 : fired, clash, fine, field(spot, chosen != null, going != null),
+                page.show(state(t, start, now, on, ready, hasSensor, answered ? 0 : fired, clash, fine, dip.json() + field(spot, chosen != null, going != null),
                         slow && (note.isEmpty() || note.startsWith("Noted") || note.startsWith("Wait") || note.startsWith("Last answer")) ? "slow" : note));
             }
 
@@ -393,6 +397,32 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
 
     private void web(ShotPage page) {
         if (page.port() > 0) telemetry.addLine("Page: http://192.168.43.1:" + page.port() + " (phone hub: 192.168.49.1)");
+    }
+
+    /** How much the flywheel slows down when a ball goes through, and how soon it is back. This is what its weight and the motor do. */
+    static class Dip {
+        private final ElapsedTime t = new ElapsedTime();
+        private double aim, low, lowAt, backAt, share = Double.NaN, back = Double.NaN;
+        private boolean looking;
+
+        void start(double target) { aim = low = target; lowAt = 0; backAt = Double.NaN; looking = true; t.reset(); }
+
+        void look(double speed, double target, double near, double window) {
+            if (!looking) return;
+            double s = t.seconds();
+            if (target == aim && s < window) {
+                if (speed < low) { low = speed; lowAt = s; backAt = Double.NaN; }
+                else if (Double.isNaN(backAt) && speed > aim - near) backAt = s;
+                return;
+            }
+            looking = false;
+            if (target != aim && Double.isNaN(backAt)) return;        // the next rpm came before it was back: nothing to say
+            share = 1 - low / aim;
+            back = backAt - lowAt;
+        }
+
+        /** NaN = never came back in this time. */
+        String json() { return Double.isNaN(share) ? "" : String.format(Locale.US, ",\"dip\":%.3f,\"back\":%s", share, Double.isNaN(back) ? "-1" : String.format(Locale.US, "%.2f", back)); }
     }
 
     private String state(ShotTuner t, ShotTable start, ShotTable now, boolean on, boolean ready, boolean sensor, double fired, boolean clash, boolean fine, String field, String note) {
