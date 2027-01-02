@@ -134,7 +134,7 @@ public class EasyShotTuner extends ShotTunerOpMode {
             if (!(d("push") >= 0 && d("push") <= 1) || d("push") == d("rest")) return "push";
         } else if (!(Math.abs(d("power")) >= .05 && Math.abs(d("power")) <= 1)) return "power";
         if (!(d("time") >= .05 && d("time") <= 3)) return "time";
-        return table == null ? "table" : "";
+        return table == null ? "table" : table.max() > (unit().equals("in") ? 150 : 380) ? "far" : "";      // longer than the field: wrong unit
     }
 
     @Override

@@ -68,7 +68,7 @@ protected double[] pose() {
 
 Before START check that the robot on the map is where it really stands. If not, the starting pose in your code is wrong.
 
-**Driving by itself** is off until you fill in `drive()` and `canDrive()`. It works only while X or the button on the page is held and stops when you let go. It refuses to go through the HIVE or a FLOWER, but it does not see people and other robots: stay ready to let go.
+**Driving by itself** is off until you fill in `drive()` and `canDrive()`. It works only while X or the button on the page is held and stops when you let go. It goes around the HIVE and the FLOWERs, and if it finds no way it stays where it is. But it does not see people and other robots: stay ready to let go.
 
 Shooter not at the front? `shooterHeading()` returns 180 for the back. Robot size for the map: `robotSize()`, 18 inches by default.
 

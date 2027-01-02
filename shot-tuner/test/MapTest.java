@@ -46,7 +46,10 @@ public class MapTest extends Bugs {
         test("no shooting while driving", () -> { M r = new M(); start(r); boolean[] x = {false}; r.mid = () -> { clear(r.gamepad1); r.gamepad1.x = x[0]; r.gamepad1.left_bumper = !LinearOpMode.stopped && !r.s().contains("READY") && r.s().contains("OFF") && r.set == 0 && !x[0]; };
             idle(100); q.add(() -> x[0] = true); idle(3); shot(r); q.add(() -> say("RT while driving feeds nothing", r.balls == 0 && r.to != null, r.balls + " " + r.s())); run(r); });
         test("HIVE in the way", () -> { M r = new M(); r.at = new double[]{58, 20, 0}; start(r); boolean[] x = {false}; r.mid = () -> { clear(r.gamepad1); r.gamepad1.x = x[0]; }; q.add(() -> x[0] = true); idle(4);
-            q.add(() -> say("does not drive through the HIVE", r.to == null && r.s().contains("in the way"), r.s())); run(r); });
+            double[][] via = {null}; q.add(() -> { via[0] = r.to; say("drives round the HIVE", r.to != null && way(r.at, r.to, 18) && !r.s().contains("in the way"), r.s()); });
+            q.add(() -> r.at = new double[]{58 + (via[0][0] - 58) * .5, 20 + (via[0][1] - 20) * .5, 0}); idle(1); q.add(() -> x[0] = false); idle(3); q.add(() -> say("let go half way: stops", r.to == null, r.s()));
+            q.add(() -> x[0] = true); idle(4); for (int k = 0; k < 40; k++) { q.add(() -> { if (r.to != null) { double dx = r.to[0] - r.at[0], dy = r.to[1] - r.at[1], d = Math.hypot(dx, dy), f = d < 8 ? 1 : 8 / d; r.at = new double[]{r.at[0] + dx * f, r.at[1] + dy * f, r.to[2]}; } }); idle(1); }
+            q.add(() -> say("and gets to the place", r.to != null && r.at[1] > 100 && Math.hypot(r.to[0] - r.at[0], r.to[1] - r.at[1]) < .1 && !r.to.equals(via[0]), r.s())); run(r); });
         test("cannot drive", () -> { M r = new M(); r.auto = false; start(r); boolean[] x = {false}; r.mid = () -> { clear(r.gamepad1); r.gamepad1.x = x[0]; }; q.add(() -> x[0] = true); idle(4);
             q.add(() -> say("drive() not filled in: X does nothing", r.to == null, r.s())); run(r); });
         test("X held at START", () -> { M r = new M(); q = new ArrayList<>(); r.gamepad1.x = true; r.mid = () -> { clear(r.gamepad1); r.gamepad1.x = true; }; q.add(() -> LinearOpMode.started = true); idle(20);

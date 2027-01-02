@@ -57,6 +57,24 @@ public final class Field {
         return true;
     }
 
+    /** The point to drive through when the straight way is blocked: the shortest way with one corner. null = none. */
+    static double[] around(double[] from, double[] to, double robot) {
+        double[] best = null, turns = {to[2], from[2], 0, Math.PI / 2, Math.PI, -Math.PI / 2};
+        double shortest = Double.MAX_VALUE;
+        for (double x = 8; x < SIZE; x += 4) for (double y = 8; y < SIZE; y += 4) {
+            double way = Math.hypot(x - from[0], y - from[1]) + Math.hypot(x - to[0], y - to[1]);
+            if (way >= shortest) continue;
+            for (double turn : turns) {
+                double[] p = {x, y, turn};
+                if (!fits(x, y, turn, robot) || !clear(from, p, robot) || !clear(p, to, robot)) continue;
+                shortest = way;
+                best = p;
+                break;
+            }
+        }
+        return best;
+    }
+
     static boolean fits(double x, double y, double heading, double robot) {
         double c = Math.cos(heading), s = Math.sin(heading), half = robot / 2, reach = half * (Math.abs(c) + Math.abs(s));
         if (x < reach || y < reach || x > SIZE - reach || y > SIZE - reach) return false;

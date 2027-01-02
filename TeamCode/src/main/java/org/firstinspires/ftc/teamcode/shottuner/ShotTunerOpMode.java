@@ -149,11 +149,12 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
             if (file != null && !file.toJava().equals(code.toJava())) telemetry.addLine("The saved table and the code differ. The saved one is used in matches.");
             if (lost != null && pick != 1) telemetry.addLine("Last time the answers were not saved. Press Y to go on from them.");
             if (map) telemetry.addData("HIVE (B, A)", "%s, %s side", red ? "red" : "blue", far ? "far" : "audience");
-            page.show("{\"init\":true,\"trim\":" + (mode == ShotTuner.Mode.TRIM) + ",\"many\":" + (start.min() < start.max()) + ",\"power\":" + fromPage() + form() + field(null, false, false) + "}");
+            page.show("{\"init\":true,\"trim\":" + (mode == ShotTuner.Mode.TRIM) + ",\"many\":" + (start.min() < start.max()) + ",\"from\":" + pick + ",\"lost\":" + (lost != null) + ",\"power\":" + fromPage() + form() + field(null, false, false) + "}");
             for (String c; (c = page.command()) != null; ) {
                 turn(c);
                 if (c.equals("full")) mode = ShotTuner.Mode.FULL;
                 if (c.equals("trim")) mode = ShotTuner.Mode.TRIM;
+                if (c.equals("last") && lost != null) { pick = pick != 1 ? 1 : file != null ? 0 : 2; start = from[pick]; picked = true; }
                 if (c.equals("go") && missing().isEmpty()) { go = true; ShotLauncher.start(this); }
                 again(c);
                 String[] q = c.split(" ", 3);
@@ -162,7 +163,8 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
                     file = saved(tableName(), null);
                     lost = saved(tableName() + "-unsaved", null);
                     from = new ShotTable[]{file, lost, code};
-                    pick = file != null ? 0 : 2;
+                    picked = q[1].equals("table");       // just typed in: that is the one to start from
+                    pick = file != null && !picked ? 0 : 2;
                     start = from[pick];
                     map = Field.perInch(unit()) > 0;
                 }
@@ -180,7 +182,7 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
         double fired = 0, manual = t.distance(), measured = Double.NaN;
         String note = "";
         double[][] stood = new double[t.spots()][];     // where the robot was at the first shot of each place
-        double[] chosen = null, spot = null, going = null, last = null;      // picked on the map; where to stand; where the robot drives now; its pose one loop ago
+        double[] chosen = null, spot = null, going = null, end = null, last = null;      // picked on the map; where to stand; where the robot drives now, and after that; its pose one loop ago
         double planned = t.distance(), spotFor = Double.NaN;
         int chosenAt = 0, fitted = -1;
         boolean early = false;      // RT was pressed before READY and is still held
@@ -257,7 +259,7 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
                     : g.dpad_up && !up || web.equals("long") ? Spot.Result.LONG : null;
             if (r != null) {
                 if (fired <= 0 || answered) note = "Shoot first (RT), then answer.";
-                else { t.record(fired, r); answered = true; feeding = false; note = "Noted: " + r + " at " + Math.round(fired) + " rpm"; }
+                else { t.record(fired, r); answered = true; feeding = false; if (remote && t.spotDone()) on = false; note = "Noted: " + r + " at " + Math.round(fired) + " rpm"; }
             }
             if (g.b && !b || web.equals("undo")) {
                 int place = t.spot();
@@ -290,16 +292,17 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
                 if (pose == null) note = "Cannot drive: the robot does not know where it is.";
                 else if (spot == null) note = "Cannot drive: there is no place for this distance.";
                 else if (Math.min(Math.min(pose[0], pose[1]), Field.SIZE - Math.max(pose[0], pose[1])) < 3) note = "Cannot drive: the robot is off the field on the map. Check the starting pose in your code.";
-                else if (!Field.clear(pose, spot, robotSize())) note = "Cannot drive: the HIVE or a FLOWER is in the way. Go around it with the sticks.";
-                else { going = spot; note = ""; }
+                else if ((going = Field.clear(pose, spot, robotSize()) ? spot : Field.around(pose, spot, robotSize())) == null) note = "Cannot drive: the HIVE or a FLOWER is in the way. Go around it with the sticks.";
+                else { end = spot; note = ""; }
             }
             gx = g.x;
             if (!g.x || pose == null) going = null;
-            if (going != null && (spot == null || Math.hypot(spot[0] - going[0], spot[1] - going[1]) > .1)) { going = null; note = "Stopped: the place has changed. Press X again."; }
+            if (going != null && (spot == null || Math.hypot(spot[0] - end[0], spot[1] - end[1]) > .1)) { going = null; note = "Stopped: the place has changed. Press X again."; }
             if (going != null && last != null && (Math.hypot(pose[0] - last[0], pose[1] - last[1]) > 12 || Math.cos(pose[2] - last[2]) < .5)) {
                 going = null;       // a new position: the way was checked from the old one
                 note = "Cannot drive: the robot's position jumped. Check it on the map, then press X again.";
             }
+            if (going != null && going != end && Math.hypot(pose[0] - going[0], pose[1] - going[1]) < 2.5 && Field.clear(pose, end, robotSize())) going = end;     // round the corner
             last = pose;
             drive(going);
 
