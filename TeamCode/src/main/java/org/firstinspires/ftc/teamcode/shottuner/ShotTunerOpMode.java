@@ -79,6 +79,8 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
     protected boolean fromPage() { return false; }
     /** How long one press of "Shoot" on the page feeds, seconds. Long enough for one ball. */
     protected double feedSeconds() { return .4; }
+    /** The page says how many balls flew: 0 or 2. Change the time of feeding here if you can. */
+    protected void balls(int n) { }
     /** Allowed rpm error when shooting. */
     protected double readyRpm() { return Math.max(40, .02 * target); }
 
@@ -163,7 +165,7 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
                     file = saved(tableName(), null);
                     lost = saved(tableName() + "-unsaved", null);
                     from = new ShotTable[]{file, lost, code};
-                    picked = q[1].equals("table");       // just typed in: that is the one to start from
+                    picked = q[1].equals("table") || q[1].equals("wheel");       // just typed in: that is the one to start from
                     pick = file != null && !picked ? 0 : 2;
                     start = from[pick];
                     map = Field.perInch(unit()) > 0;
@@ -253,6 +255,10 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
                 }
             }
 
+            if ((web.equals("none") || web.equals("two")) && fromPage() && fired > 0 && !answered && !feeding) {
+                balls(web.equals("none") ? 0 : 2);
+                if (web.equals("none")) { fired = 0; note = ""; }        // nothing to answer: shoot again
+            }
             // An answer belongs to the rpm of the last shot, not to the rpm that is shown now.
             Spot.Result r = g.a && !a || web.equals("hit") ? Spot.Result.HIT
                     : g.dpad_down && !down || web.equals("short") ? Spot.Result.SHORT
@@ -396,9 +402,9 @@ public abstract class ShotTunerOpMode extends LinearOpMode {
                 : note.startsWith("SAVED") ? "saved" : note.startsWith("No shots") ? "none" : note.startsWith("NOT SAVED") ? "failed" : "";
         StringBuilder log = new StringBuilder();
         for (double[] s : t.log()) log.append(log.length() > 0 ? "," : "").append(String.format(Locale.US, "[%.3f,%.0f,%d]", s[0], s[1], (int) s[2]));
-        return String.format(Locale.US, "{\"power\":%b,\"feeding\":%b,\"all\":%s,\"place\":%d,\"places\":%d,\"distance\":%.3f,\"unit\":\"%s\",\"step\":%s,\"rpm\":%.0f,\"target\":%.0f,\"on\":%b,\"ready\":%b,"
+        return String.format(Locale.US, "{\"power\":%b,\"feed\":%.2f,\"feeding\":%b,\"all\":%s,\"place\":%d,\"places\":%d,\"distance\":%.3f,\"unit\":\"%s\",\"step\":%s,\"rpm\":%.0f,\"target\":%.0f,\"on\":%b,\"ready\":%b,"
                         + "\"shots\":%d,\"need\":%d,\"total\":%d,\"done\":%b,\"best\":%.0f,\"give\":%.0f,\"clash\":%b,\"fine\":%b,\"fired\":%.0f,\"sensor\":%b,\"note\":\"%s\",\"start\":%s,\"table\":%s,\"log\":[%s],\"java\":\"%s\"%s}",
-                fromPage(), feedingNow, all(t), t.spot() + 1, t.spots(), t.distance(), unit().replaceAll("[^\\p{L}0-9 ]", ""), number(distanceStep()), number(rpm()), target, on, ready,
+                fromPage(), feedSeconds(), feedingNow, all(t), t.spot() + 1, t.spots(), t.distance(), unit().replaceAll("[^\\p{L}0-9 ]", ""), number(distanceStep()), number(rpm()), target, on, ready,
                 t.shots(), t.need(), t.totalShots(), t.allDone(), t.bestRpm(), 2 * t.doubt() * t.bestRpm(), clash, fine, fired, sensor, k, rows(start), rows(now), log, now.toJava(), field);
     }
 

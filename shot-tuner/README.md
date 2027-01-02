@@ -10,20 +10,20 @@ Made by FTC team 24690 Tailwind. [На русском](README.ru.md)
 
 ## Start
 
-No code needed for one or two flywheel motors and feeding by a servo, a continuous servo or a motor.
+No code needed for one or two flywheel motors and up to three motors or servos that feed the ball: transfer, intake, gate.
 
 1. Download the [zip](https://github.com/adletseitenov/shot-tuner/releases/latest/download/shot-tuner.zip), unpack it into the root of your FtcRobotController project, so that its `TeamCode` folder merges with yours, and load the code onto the robot.
-2. Work out a start table on the [website](https://tailwind-hive-shot.vercel.app) while you still have internet. Enter your own robot there first, or you will copy our robot's numbers. Then press "Copy the table for Shot Tuner". Only have a guess? Enter your nearest and farthest distance with the same rpm.
+2. Optional, but better: work out a start table on the [website](https://tailwind-hive-shot.vercel.app) while you still have internet. Enter your own robot there first, or you will copy our robot's numbers. Then press "Copy the table for Shot Tuner". Without it the page starts from an example table for the diameter of your wheel.
 3. Connect the Driver Station as usual. Connect a laptop to the robot's Wi-Fi and open `http://192.168.43.1:24690` (on an Android phone as Robot Controller: `http://192.168.49.1:24690`).
-4. Press "Start tuning the shooter" and fill in the form: the motors are chosen from your robot configuration. The robot remembers it.
-5. Press Start. The first time the page checks the motors: it turns the flywheel slowly, sees whether the speed is measured and whether two motors work against each other, and asks you which way the wheel turned.
-6. Then the page tells you what to do: put the robot on the place, start the flywheel, Shoot, answer. At the end save and copy the table.
+4. Press "Start tuning the shooter" and fill in the form: which motors, the diameter of the wheel, what feeds the ball. Names are chosen from your robot configuration. The robot remembers it.
+5. Press Start. The first time the page checks the motors: it turns the flywheel slowly, sees whether the speed is measured, and shows two moving pictures: choose the one that looks like your wheel. If two motors hold each other, it turns one round by itself. Then it tries every part that feeds, one at a time.
+6. Then the page tells you what to do: put the robot on the place, start the flywheel, Shoot, answer. No ball came out, or two? Press that button and the feeding time changes. At the end save and copy the table.
 
 The page opens by itself whenever no program is running, and closes as soon as any program starts. Everything can also be done from the Driver Station and the gamepad.
 
 ## Your own shooter in code
 
-For a shooter that the form cannot describe (a gate, several steps, your own class): open `SimpleShotTuner.java`, remove `@Disabled` and enter the motors, `TICKS_PER_REV` (encoder ticks per turn of the **flywheel**), `maxRpm()` and the start table. It appears as **Shot Tuner (code)**. There the page only shows things and takes answers, and you shoot with the gamepad. To allow the buttons on the page too, return `true` from `fromPage()`.
+For a shooter that the form cannot describe (feeding in several steps, your own class): open `SimpleShotTuner.java`, remove `@Disabled` and enter the motors, `TICKS_PER_REV` (encoder ticks per turn of the **flywheel**), `maxRpm()` and the start table. It appears as **Shot Tuner (code)**. There the page only shows things and takes answers, and you shoot with the gamepad. To allow the buttons on the page too, return `true` from `fromPage()`.
 
 <details><summary>Two motors, a servo, your own shooter class, odometry, inches</summary>
 
@@ -47,7 +47,7 @@ protected double distanceStep() { return 2; }
 
 Already have an InterpLUT? Put its numbers into `startTable()`. If they are in ticks per second: rpm = ticks × 60 / `TICKS_PER_REV`.
 
-Feeding with a gate: see `examples/TailwindShotTuner.java`. It is for reading only and does not compile without our robot's classes.
+Feeding in several steps: see `examples/TailwindShotTuner.java`. It is for reading only and does not compile without our robot's classes.
 </details>
 
 ## See the robot on the map

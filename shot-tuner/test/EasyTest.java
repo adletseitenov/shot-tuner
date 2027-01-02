@@ -50,7 +50,11 @@ public class EasyTest extends Stand {
         ok(press("open/0"), "open"); until("\"form\"", 4);
         ok(last.contains("\"missing\":\"m1\"") && last.contains("\"shooterLeft\"") && last.contains("\"servos\":[\"kicker\"]"), "names from the robot configuration");
         press("go"); quiet(.3); ok(!LinearOpMode.started, "an empty form cannot be started");
-        set("m1", "shooterLeft"); until("\"missing\":\"fd\"", 2); set("fd", "kicker"); until("\"missing\":\"\"", 2);
+        set("m1", "shooterLeft"); until("\"missing\":\"wheel\"", 2); set("n", "2"); until("\"missing\":\"m2\"", 2); set("m2", "shooterLeft"); quiet(.3); until("\"missing\":\"m2\"", 2); set("n", "1"); until("\"missing\":\"wheel\"", 2); ok(last.contains("\"m2\":\"\""), "one motor: the second is forgotten"); set("wheel", "48"); until("\"missing\":\"f1\"", 2); ok(true, "");
+        set("f1", "kicker"); until("\"missing\":\"a1\"", 2); set("a1", "0"); set("b1", "0"); until("\"missing\":\"b1\"", 2); set("b1", "0,5"); until("\"missing\":\"\"", 2);
+        set("gear", "1"); until("\"missing\":\"zm\"", 2); set("zm", "20"); set("zw", "40"); until("\"missing\":\"\"", 2); set("gear", "0");
+        set("f2", "shooterLeft"); until("\"missing\":\"f2\"", 2); set("f2", "kicker"); until("\"missing\":\"f2\"", 2); set("f2", "intake"); until("\"missing\":\"\"", 2);
+        press("go"); until("\"ask\"", 2); OpModeManagerImpl.ONE.initOpMode("$Stop$Robot$"); until("\"off\":true", 3); press("open/0"); until("\"form\"", 4);
         set("m2", "shooterLeft"); until("\"missing\":\"m2\"", 2); set("m2", "shooterRight"); until("\"missing\":\"\"", 2);
         set("table", "85 \u00ab<b>\""); until("\"missing\":\"table\"", 2);
         set("table", "return new ShotTable(new double[]{85, 150}, new double[]{2381, 2423});  // cm, rpm"); until("\"missing\":\"\"", 2);
@@ -58,12 +62,19 @@ public class EasyTest extends Stand {
         ok(wheel == 0 && most == 0, "nothing turned in INIT");
         press("go"); until("\"check\":\"ask\"", 2); ok(most == 0, "nothing turns until it is asked to");
 
-        // the check: the left motor is mounted the other way round, so the wheel first turns inwards, and the two motors fight
-        press("spin"); quiet(.5); ok(wheel < -50, "turns slowly " + wheel);
-        quiet(1.6); ok(state().contains("\"ask\""), "phone gone: the test stops");
-        press("spin"); until("\"turns\"", 14); ok(last.contains("\"swapped\":true") && most < 2500, "the second motor was turned round, top " + most);
-        press("no"); until("\"ask\"", 2); press("spin"); until("\"check\":\"turns\"", 14); ok(!last.contains("\"swapped\":true"), "still one way");
-        press("yes"); until("\"check\":\"feed\"", 2); press("feedtest"); until("\"fed\"", 2); ok(balls == 1 && arm == 0, "pushed once and came back");
+        // the check: both at once, against each other at first; then the wheel turns inwards
+        right.mount = -1;
+        press("spin"); quiet(.5); ok(Math.abs(wheel) < 60, "opposite ways on the same side: they hold each other " + wheel);
+        until("\"turns\"", 9); ok(last.contains("\"swapped\":true") && last.contains("\"two\":true") && most < 2500, "fixed by itself, top " + most);
+        ok(left.dir == right.dir, "both the same way now");
+        press("recheck"); press("spin"); quiet(.6); quiet(1.8); ok(state().contains("\"ask\""), "phone gone: the test stops"); ok(left.power == 0 && right.power == 0, "motors off");
+        press("spin"); until("\"turns\"", 14); boolean out = wheel > 0;
+        press("split"); until("\"ask\"", 2); ok(left.dir != right.dir, "only the second one turned round"); press("spin"); until("\"turns\"", 14); ok(last.contains("\"swapped\":true") && left.dir == right.dir, "and back, as they hold each other");
+        if (!out) { press("no"); until("\"ask\"", 2); press("spin"); until("\"turns\"", 14); ok(!last.contains("\"swapped\":true"), "still together"); }
+        ok(wheel > 0, "throws out " + wheel);
+        press("yes"); until("\"check\":\"feed\"", 2); ok(last.contains("\"part\":\"kicker\"") && last.contains("\"servo\":true"), "first the servo"); press("feedtest"); quiet(.2); ok(intake.power == 0, "one part at a time"); until("\"fed\"", 2); ok(balls == 1 && arm == 0, "opened once and came back");
+        press("yes"); until("\"part\":\"intake\"", 2); press("feedtest"); quiet(.2); ok(intake.power == 1 && arm == 0, "then the intake"); until("\"fed\"", 2); ok(intake.power == 0, "off again");
+        press("no"); until("\"feed\"", 2); press("feedtest"); quiet(.2); ok(intake.power == -1, "the other way"); until("\"fed\"", 2);
         press("yes"); until("\"back\"", 2); ok(places == 0, "not yet"); press("yes"); until("\"place\":1", 2); ok(places == 1, "starting pose set again"); ok(last.contains("\"on\":false"), "the flywheel waits for a button");
 
         press("shoot"); quiet(.3); ok(balls == 1, "no shot with the flywheel off");
@@ -75,7 +86,9 @@ public class EasyTest extends Stand {
         state(); quiet(1.1); ok(!late("flyon") && !late("shoot"), "an old press does nothing"); ok(state().contains("\"on\":false"), "still off");
         at = new double[]{9, 103.3, 0};        // carried to another place: the first press must shoot all the same
         press("flyon"); until("\"ready\":true", 8); ok(wheel > 2000, "throws outwards " + wheel);
-        press("shoot"); until("\"fired\":2", 2); ok(balls == 2, "one ball " + balls); until("\"feeding\":false", 2); ok(arm == 0, "the servo is back");
+        press("shoot"); until("\"fired\":2", 2); ok(balls == 2, "one ball " + balls); until("\"feeding\":false", 2); ok(arm == 0 && intake.power == 0, "everything is back");
+        ok(last.contains("\"feed\":0.55"), "0.4 s and 0.15 s for the gate"); press("none"); until("\"fired\":0", 2); ok(last.contains("\"feed\":0.65") && last.contains("\"shots\":0"), "no ball: feeds longer, no answer");
+        press("shoot"); quiet(.08); ok(arm > .4 && intake.power == 0, "the gate first"); quiet(.3); ok(intake.power == -1, "then the intake"); until("\"fired\":2", 2); until("\"feeding\":false", 2); press("two"); until("\"feed\":0.55", 2); ok(!last.contains("\"fired\":0"), "two balls: still asks where the first one went");
         press("hit"); until("\"shots\":1", 2);
         quiet(1.9); ok(state().contains("\"on\":false") && last.contains("nophone"), "phone gone: the flywheel stops");
         press("flyon"); until("\"ready\":true", 8); ask("GET", "/state/other", ""); quiet(1.7); ask("GET", "/state/other", "");
@@ -87,10 +100,10 @@ public class EasyTest extends Stand {
         until("\"off\":true", 3);
 
         // the Driver Station pressed START before the form was ready
-        press("open/0"); until("\"form\"", 4); set("fd", ""); until("\"missing\":\"fd\"", 2); LinearOpMode.started = true; quiet(.2); arm = .33; set("fd", "kicker"); until("\"missing\":\"\"", 2); quiet(.3);
+        press("open/0"); until("\"form\"", 4); set("f1", ""); set("f2", ""); until("\"missing\":\"f1\"", 2); LinearOpMode.started = true; quiet(.2); arm = .33; set("f1", "kicker"); set("a1", "0"); set("b1", "0.5"); until("\"missing\":\"\"", 2); quiet(.3);
         ok(arm == .33 && last.contains("\"form\""), "the servo waits for Start on the page"); press("go"); until("\"ask\"", 2); press("stop"); until("\"off\":true", 3);
-        press("open/0"); until("\"form\"", 4); set("fd", ""); until("\"missing\":\"fd\"", 2); OpModeManagerImpl.ONE.initOpMode("$Stop$Robot$"); until("\"off\":true", 3); ok(OpModeManagerImpl.crash == null, "STOP with an empty form");
-        press("open/0"); until("\"form\"", 4); set("fd", "kicker"); until("\"missing\":\"\"", 2); press("go"); until("\"ask\"", 2); press("spin"); until("\"turns\"", 14); press("yes"); until("\"feed\"", 2); press("feedtest"); until("\"fed\"", 2); press("yes"); until("\"back\"", 2); press("yes"); until("\"place\":1", 2); press("stop"); until("\"off\":true", 3);
+        press("open/0"); until("\"form\"", 4); set("f1", ""); set("f2", ""); until("\"missing\":\"f1\"", 2); OpModeManagerImpl.ONE.initOpMode("$Stop$Robot$"); until("\"off\":true", 3); ok(OpModeManagerImpl.crash == null, "STOP with an empty form");
+        press("open/0"); until("\"form\"", 4); set("f1", "kicker"); set("a1", "0"); set("b1", "0.5"); until("\"missing\":\"\"", 2); press("go"); until("\"ask\"", 2); press("spin"); until("\"turns\"", 14); press("yes"); until("\"feed\"", 2); press("feedtest"); until("\"fed\"", 2); press("yes"); until("\"back\"", 2); press("yes"); until("\"place\":1", 2); press("stop"); until("\"off\":true", 3);
         // the second time the form is filled in and the check is not needed
         press("open/0"); until("\"form\"", 4); ok(last.contains("\"missing\":\"\"") && last.contains("\"checked\":true"), "the robot remembers");
         press("go"); until("\"place\":1", 2); press("stop"); until("\"off\":true", 3);

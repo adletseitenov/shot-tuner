@@ -31,8 +31,8 @@ import java.util.concurrent.TimeUnit;
  */
 final class ShotPage {
     static final int PORT = 24690, TRIES = 5;
-    private static final List<String> COMMANDS = Arrays.asList("hit", "short", "long", "undo", "next", "save", "closer", "farther", "team", "side", "auto", "full", "trim", "last");
-    private static final List<String> POWER = Arrays.asList("go", "flyon", "flyoff", "shoot", "spin", "yes", "no", "feedtest", "recheck");
+    private static final List<String> COMMANDS = Arrays.asList("hit", "short", "long", "undo", "next", "save", "closer", "farther", "team", "side", "auto", "full", "trim", "last", "none", "two");
+    private static final List<String> POWER = Arrays.asList("go", "flyon", "flyoff", "shoot", "spin", "yes", "no", "split", "feedtest", "recheck");
 
     private final Queue<String> commands = new ArrayBlockingQueue<>(16);
     private static final int MS_PER_REQUEST = 2000;

@@ -26,23 +26,26 @@ import java.util.regex.Pattern;
 
 /**
  * Shot Tuner without code: open http://192.168.43.1:24690 on the robot's Wi-Fi, choose your motors there and press the
- * buttons. The robot remembers the form. One or two flywheel motors and one thing that feeds: a servo, a continuous
- * servo or a motor. Anything else: see SimpleShotTuner.
+ * buttons. The robot remembers the form. One or two flywheel motors and up to three motors or servos that feed the ball:
+ * intake, transfer, gate. Anything else: see SimpleShotTuner.
  */
 @TeleOp(name = "Shot Tuner", group = "tuning")
 public class EasyShotTuner extends ShotTunerOpMode {
     private static final Pattern NUMBER = Pattern.compile("\\d+(\\.\\d+)?");
-    private static final List<String> KEYS = Arrays.asList("m1", "r1", "m2", "r2", "ticks", "ratio", "max", "kind", "fd", "rest", "push", "time", "power", "unit", "table");
-    /** A change of these needs a new check of the flywheel. */
-    private static final List<String> WIRING = Arrays.asList("m1", "r1", "m2", "r2", "ticks", "ratio", "kind", "fd", "rest", "push", "time", "power");
+    private static final List<String> KEYS = Arrays.asList("n", "m1", "m2", "wheel", "ticks", "gear", "zm", "zw", "f1", "a1", "b1", "f2", "a2", "b2", "f3", "a3", "b3", "time", "max", "unit", "table");
+    /** A change of these needs a new check of the motors. */
+    private static final List<String> WIRING = Arrays.asList("m1", "m2", "ticks", "gear", "zm", "zw", "f1", "a1", "b1", "f2", "a2", "b2", "f3", "a3", "b3");
+    /** Until you have a table: a shooter with a 96 mm wheel. Another wheel needs other rpm for the same speed of the ball. */
+    private static final double[] EXAMPLE_CM = {85, 100, 120, 150, 200}, EXAMPLE_RPM = {2380, 2265, 2290, 2425, 2700};
+    private static final double EXAMPLE_WHEEL = 96, GATE = .15;
 
     private final Properties p = new Properties();
     private HardwareMap hw;
     private Set<String> motors = new TreeSet<>(), servos = new TreeSet<>(), crs = new TreeSet<>();
     private DcMotorEx one, two;
-    private Servo servo;
-    private CRServo cr;
-    private DcMotor feeder;
+    private final Object[] feeders = new Object[3];     // Servo, CRServo or DcMotor, in the order of the form
+    private final ElapsedTime fed = new ElapsedTime();
+    private boolean feeding;
     private ShotTable table;
     private boolean swap;       // the second motor was found to work against the first one
 
@@ -53,11 +56,18 @@ public class EasyShotTuner extends ShotTunerOpMode {
         motors = new TreeSet<>(hw.getAllNames(DcMotorEx.class));
         servos = new TreeSet<>(hw.getAllNames(Servo.class));
         crs = new TreeSet<>(hw.getAllNames(CRServo.class));
-        String[] first = {"ticks", "28", "ratio", "1", "kind", "servo", "rest", "0", "push", "0.5", "time", "0.4", "power", "1", "unit", "cm",
-                "table", "85 2380\n100 2265\n120 2290\n150 2425\n200 2700"};
+        String[] first = {"n", "1", "ticks", "28", "gear", "0", "time", "0.4", "unit", "cm"};
         for (int i = 0; i < first.length; i += 2) p.setProperty(first[i], first[i + 1]);
         try (InputStream in = new FileInputStream(setupFile())) { p.load(in); } catch (IOException | RuntimeException ignored) { }
-        table = parse(p.getProperty("table", ""));
+        if (!s("m2").isEmpty()) p.setProperty("n", "2");
+        if (p.containsKey("fd")) {      // the form of v0.3.0
+            boolean servo = s("kind").equals("servo");
+            p.setProperty("f1", s("fd")); p.setProperty("a1", servo ? s("rest") : ""); p.setProperty("b1", s(servo ? "push" : "power"));
+            double ratio = d("ratio");
+            if (ratio > 0 && ratio != 1) { p.setProperty("gear", "1"); p.setProperty("zm", "100"); p.setProperty("zw", String.valueOf(Math.round(ratio * 100))); }
+            p.remove("fd");
+        }
+        read();
     }
 
     private static File setupFile() { return new File(file("x").getParentFile(), "setup.properties"); }
@@ -66,12 +76,29 @@ public class EasyShotTuner extends ShotTunerOpMode {
     boolean fill(String key, String value) {
         if (!KEYS.contains(key) || value.length() > 1500) return false;
         value = value.trim();
-        if (value.equals(p.getProperty(key, ""))) return false;
+        if (value.equals(s(key))) return false;
         p.setProperty(key, value);
+        if (key.equals("n") && !value.equals("2")) { p.setProperty("m2", ""); p.remove("checked"); }
+        if (key.equals("m2") && !value.isEmpty()) p.setProperty("n", "2");
+        if (key.equals("m2") || key.equals("m1")) p.setProperty("r2", yes("r1") ? "0" : "1");      // two motors of one wheel mostly look at each other
+        if (key.matches("f[123]")) {        // a servo's positions only you know
+            p.setProperty("a" + key.charAt(1), "");
+            p.setProperty("b" + key.charAt(1), value.isEmpty() || servos.contains(value) ? "" : "1");
+        }
         if (WIRING.contains(key)) p.remove("checked");
         store();
-        if (key.equals("table")) table = parse(value);
-        return key.equals("table") || key.equals("unit");
+        read();
+        return key.equals("table") || key.equals("unit") || key.equals("wheel");
+    }
+
+    private void read() {
+        table = null;
+        if (!s("table").isEmpty()) { table = parse(s("table")); return; }
+        double wheel = d("wheel"), cm = unit().equals("in") ? 1 / 2.54 : 1;
+        if (!(wheel >= 30 && wheel <= 250)) return;
+        double[] x = EXAMPLE_CM.clone(), r = EXAMPLE_RPM.clone();
+        for (int i = 0; i < x.length; i++) { x[i] = Math.round(x[i] * cm); r[i] = Math.round(r[i] * EXAMPLE_WHEEL / wheel / 10) * 10; }
+        table = new ShotTable(x, r);
     }
 
     private void store() {
@@ -119,21 +146,33 @@ public class EasyShotTuner extends ShotTunerOpMode {
     }
     private boolean yes(String key) { return p.getProperty(key, "").equals("1"); }
     private String s(String key) { return p.getProperty(key, ""); }
-    private Set<String> feeders() { return s("kind").equals("motor") ? motors : s("kind").equals("cr") ? crs : servos; }
+    private boolean isServo(int i) { return servos.contains(s("f" + i)) && !motors.contains(s("f" + i)); }
 
     @Override
     String missing() {
         if (!motors.contains(s("m1"))) return "m1";
-        if (!s("m2").isEmpty() && (!motors.contains(s("m2")) || s("m2").equals(s("m1")))) return "m2";
+        if (s("n").equals("2") && (!motors.contains(s("m2")) || s("m2").equals(s("m1")))) return "m2";
+        if (s("table").isEmpty() && table == null || !s("wheel").isEmpty() && !(d("wheel") >= 30 && d("wheel") <= 250)) return "wheel";
         if (!(d("ticks") >= 1 && d("ticks") <= 100000)) return "ticks";
-        if (!(d("ratio") >= .05 && d("ratio") <= 20)) return "ratio";
-        if (!s("max").isEmpty() && !(d("max") >= 300 && d("max") <= 30000)) return "max";
-        if (!feeders().contains(s("fd")) || s("kind").equals("motor") && (s("fd").equals(s("m1")) || s("fd").equals(s("m2")))) return "fd";
-        if (s("kind").equals("servo")) {
-            if (!(d("rest") >= 0 && d("rest") <= 1)) return "rest";
-            if (!(d("push") >= 0 && d("push") <= 1) || d("push") == d("rest")) return "push";
-        } else if (!(Math.abs(d("power")) >= .05 && Math.abs(d("power")) <= 1)) return "power";
+        if (yes("gear")) {
+            if (!(d("zm") >= 1 && d("zm") <= 1000)) return "zm";
+            if (!(d("zw") >= 1 && d("zw") <= 1000) || !(ratio() >= .05 && ratio() <= 20)) return "zw";
+        }
+        boolean any = false;
+        for (int i = 1; i <= 3; i++) {
+            String n = s("f" + i);
+            if (n.isEmpty()) continue;
+            any = true;
+            if (!motors.contains(n) && !servos.contains(n) && !crs.contains(n) || n.equals(s("m1")) || n.equals(s("m2"))) return "f" + i;
+            for (int k = 1; k < i; k++) if (n.equals(s("f" + k))) return "f" + i;
+            if (isServo(i)) {
+                if (!(d("a" + i) >= 0 && d("a" + i) <= 1)) return "a" + i;
+                if (!(d("b" + i) >= 0 && d("b" + i) <= 1) || d("b" + i) == d("a" + i)) return "b" + i;
+            } else if (!(Math.abs(d("b" + i)) >= .05 && Math.abs(d("b" + i)) <= 1)) return "b" + i;
+        }
+        if (!any) return "f1";
         if (!(d("time") >= .05 && d("time") <= 3)) return "time";
+        if (!s("max").isEmpty() && !(d("max") >= 300 && d("max") <= 30000)) return "max";
         return table == null ? "table" : table.max() > (unit().equals("in") ? 150 : 380) ? "far" : "";      // longer than the field: wrong unit
     }
 
@@ -164,8 +203,16 @@ public class EasyShotTuner extends ShotTunerOpMode {
     @Override
     protected String tableName() { return unit().equals("in") ? "shooter-in" : "shooter"; }
     @Override
-    protected double feedSeconds() { return d("time"); }
-    private double ticks() { return d("ticks") * d("ratio"); }
+    protected double feedSeconds() { return d("time") + (gate() ? GATE : 0); }
+    /** The page says how many balls flew: 0 = feed longer, 2 = shorter. */
+    @Override
+    protected void balls(int n) {
+        p.setProperty("time", String.format(Locale.US, "%.2f", Math.max(.1, Math.min(3, d("time") + (n == 0 ? .1 : -.1)))));
+        store();
+    }
+    /** Motor turns for one turn of the wheel. */
+    private double ratio() { return yes("gear") ? d("zw") / d("zm") : 1; }
+    private double ticks() { return d("ticks") * ratio(); }
     /** A bare goBILDA or REV motor: 28 ticks, 6000 rpm. Gears change both, so this fits other ratios too. */
     @Override
     protected double maxRpm() { return Math.min(s("max").isEmpty() ? .92 * 6000 * 28 / ticks() : d("max"), 32000 * 60 / ticks()); }
@@ -182,23 +229,40 @@ public class EasyShotTuner extends ShotTunerOpMode {
     protected double rpm() { return speed(one); }
     private double speed(DcMotorEx m) { return m.getVelocity() * 60 / ticks(); }
 
+    /** A servo together with a motor: the servo opens the way first. */
+    private boolean gate() {
+        boolean servo = false, other = false;
+        for (Object f : feeders) { servo |= f instanceof Servo; other |= f != null && !(f instanceof Servo); }
+        return servo && other;
+    }
+
     @Override
     protected void feed(boolean on) {
-        if (servo != null) servo.setPosition(d(on ? "push" : "rest"));
-        if (cr != null) cr.setPower(on ? d("power") : 0);
-        if (feeder != null) feeder.setPower(on ? d("power") : 0);
+        if (on && !feeding) fed.reset();
+        feeding = on;
+        for (int i = 0; i < 3; i++) feed(i, on, on && (!gate() || fed.seconds() > GATE));
+    }
+
+    private void feed(int i, boolean open, boolean run) {
+        Object f = feeders[i];
+        if (f instanceof Servo) ((Servo) f).setPosition(d((open ? "b" : "a") + (i + 1)));
+        else if (f != null) ((DcMotorSimple) f).setPower(run ? d("b" + (i + 1)) : 0);
     }
 
     private void connect() {
         one = hw.get(DcMotorEx.class, s("m1"));
         two = s("m2").isEmpty() ? null : hw.get(DcMotorEx.class, s("m2"));
-        servo = null; cr = null; feeder = null;
-        if (s("kind").equals("motor")) feeder = hw.get(DcMotor.class, s("fd"));
-        else if (s("kind").equals("cr")) cr = hw.get(CRServo.class, s("fd"));
-        else servo = hw.get(Servo.class, s("fd"));
-        for (DcMotorEx m : new DcMotorEx[]{one, two}) if (m != null) m.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
+        for (int i = 0; i < 3; i++) {
+            String n = s("f" + (i + 1));
+            feeders[i] = n.isEmpty() ? null : motors.contains(n) ? hw.get(DcMotor.class, n) : servos.contains(n) ? hw.get(Servo.class, n) : hw.get(CRServo.class, n);
+        }
         directions();
         feed(false);
+    }
+
+    private void stopping(DcMotor.ZeroPowerBehavior z) {
+        one.setZeroPowerBehavior(z);
+        if (two != null) two.setZeroPowerBehavior(z);
     }
 
     private void directions() {
@@ -218,68 +282,84 @@ public class EasyShotTuner extends ShotTunerOpMode {
         if (!yes("checked")) {
             // Without the encoder in the loop: with a wrong sign the hub would give full power.
             mode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-            if (!check(page)) { setPower(0, 0); feed(false); return false; }
+            stopping(DcMotor.ZeroPowerBehavior.BRAKE);      // so that nobody waits for the wheel
+            boolean fine = check(page);
+            setPower(0);
+            feed(false);
+            if (!fine) return false;
             p.setProperty("checked", "1");
             store();
         }
         mode(DcMotor.RunMode.RUN_USING_ENCODER);
+        stopping(DcMotor.ZeroPowerBehavior.FLOAT);
         return true;
     }
 
-    private void setPower(double a, double b) {
-        one.setPower(a);
-        if (two != null) two.setPower(b);
+    private void setPower(double power) {
+        one.setPower(power);
+        if (two != null) two.setPower(power);
+    }
+
+    /** A motor without a gearbox would make less than 300 rpm. With a gearbox the encoder still sits on the motor, so it is the same number. */
+    private static boolean still(DcMotorEx m) { return m == null || Math.abs(m.getVelocity()) < 140; }
+
+    private int next(int i) {
+        do i++; while (i < 3 && feeders[i] == null);
+        return i;
     }
 
     private boolean check(ShotPage page) {
-        // ask -> spin1 (-> coast -> spin2) -> turns or a fault -> feed -> fed (-> back, if the robot knows where it is) -> done
+        // ask -> wait -> spin -> turns or a fault -> for each part that feeds: feed -> feeding -> fed (-> back, if the robot knows where it is) -> done
         String at = "ask";
-        double first = 0, second = 0, own = 0;
-        boolean a = true, b = true, lb = true;
+        double got = 0;
+        int part = next(-1);
+        boolean a = true, b = true, lb = true, flipped = false;
         ElapsedTime t = new ElapsedTime();
         while (opModeIsActive() && !page.stopped()) {
             String c = page.command();
             if (c == null) c = gamepad1.a && !a ? "yes" : gamepad1.b && !b ? "no" : gamepad1.left_bumper && !lb ? "test" : "";
-            boolean byPad = gamepad1.a || gamepad1.b || gamepad1.left_bumper || pad && !at.equals("ask");
+            boolean byPad = gamepad1.a || gamepad1.b || gamepad1.left_bumper;
             a = gamepad1.a; b = gamepad1.b; lb = gamepad1.left_bumper;
-            boolean moving = at.startsWith("spin") || at.equals("coast") || at.equals("feeding");
-            pad = moving ? pad : byPad && !c.isEmpty();
-            if (moving && !pad && !page.present()) { setPower(0, 0); feed(false); at = at.equals("feeding") ? "feed" : "ask"; }
+            boolean moving = at.equals("wait") || at.equals("spin") || at.equals("feeding");
+            if (!moving) pad = byPad && !c.isEmpty();
+            if (moving && !pad && !page.present()) { setPower(0); feed(false); at = at.equals("feeding") ? "feed" : "ask"; moving = false; }
             double sec = t.seconds();
             if (!moving) {
                 boolean feedPart = at.equals("feed") || at.equals("fed");
-                if (!feedPart && (c.equals("spin") || c.equals("test"))) { at = "spin1"; t.reset(); setPower(.3, 0); }
-                else if (feedPart && (c.equals("feedtest") || c.equals("test"))) { at = "feeding"; t.reset(); feed(true); }
+                if (!feedPart && !at.equals("back") && (c.equals("spin") || c.equals("test"))) { at = "wait"; flipped = false; swap = false; t.reset(); }
+                else if (feedPart && (c.equals("feedtest") || c.equals("test"))) { at = "feeding"; t.reset(); feed(part, true, true); }
                 else if (at.equals("turns") && c.equals("yes")) at = "feed";
                 else if (at.equals("turns") && c.equals("no")) { flip("r1"); if (two != null) flip("r2"); directions(); at = "ask"; }
-                else if (at.equals("fed") && c.equals("yes")) { if (pose() == null) return true; at = "back"; }
+                else if (at.equals("turns") && c.equals("split") && two != null) { flip("r2"); directions(); at = "ask"; }
                 else if (at.equals("back") && c.equals("yes")) { placed(); return true; }
-                else if (at.equals("fed") && c.equals("no")) {
-                    if (servo != null) { String r = s("rest"); p.setProperty("rest", s("push")); p.setProperty("push", r); }
-                    else p.setProperty("power", String.valueOf(-d("power")));
+                else if (at.equals("fed") && c.equals("yes")) {
+                    part = next(part);
+                    if (part < 3) at = "feed";
+                    else if (pose() == null) return true;
+                    else at = "back";
+                } else if (at.equals("fed") && c.equals("no")) {
+                    String x = "a" + (part + 1), y = "b" + (part + 1), old = s(y);
+                    if (feeders[part] instanceof Servo) { p.setProperty(y, s(x)); p.setProperty(x, old); }
+                    else p.setProperty(y, String.valueOf(-d(y)));
                     store();
                     feed(false);
                     at = "feed";
                 }
-            } else if (at.equals("spin1") && sec > 1.2) {
-                first = rpm();
-                setPower(0, 0);
-                at = Math.abs(first) < 60 ? "noencoder" : first < 0 ? "backwards" : two == null ? "turns" : "coast";
+            } else if (at.equals("wait")) {     // a wheel that still turns from the last time would spoil the answer
+                if (still(one) && still(two)) { at = "spin"; t.reset(); setPower(.3); }
+            } else if (at.equals("spin") && sec > 1.2) {
+                got = rpm();
+                setPower(0);
                 t.reset();
-            } else if (at.equals("coast") && (Math.abs(rpm()) < 60 && sec > .3 || sec > 8)) {
-                at = "spin2";
-                t.reset();
-                setPower(0, .3);
-            } else if (at.equals("spin2") && sec > 1.2) {
-                second = rpm();
-                own = speed(two);
-                setPower(0, 0);
-                at = Math.abs(own) < 60 ? "noencoder2" : own < 0 ? "backwards2" : "turns";
-                swap = at.equals("turns") && second < -60;      // it turned the first motor backwards: they would fight
-                if (swap) { flip("r2"); directions(); }
-            } else if (at.equals("feeding") && sec > feedSeconds()) { feed(false); at = "fed"; }
+                if (still(one) && still(two)) {
+                    if (two != null && !flipped) { flipped = true; flip("r2"); directions(); at = "wait"; }        // they hold each other: turn one round and try again
+                    else { if (flipped) { flip("r2"); directions(); } at = "noencoder"; }
+                } else at = still(one) ? "noencoder" : one.getVelocity() < 0 ? "backwards" : two == null ? "turns" : still(two) ? "noencoder2" : two.getVelocity() < 0 ? "backwards2" : "turns";
+                swap = flipped && at.equals("turns");
+            } else if (at.equals("feeding") && sec > Math.max(.4, d("time"))) { feed(false); at = "fed"; }
 
-            if (page.watched()) page.show(String.format(Locale.US, "{\"power\":true,\"check\":\"%s\",\"rpm\":%.0f,\"got\":%.0f,\"swapped\":%b,\"kind\":\"%s\"}", at, rpm(), first, swap, s("kind")));
+            if (page.watched()) page.show(String.format(Locale.US, "{\"power\":true,\"check\":\"%s\",\"rpm\":%.0f,\"got\":%.0f,\"swapped\":%b,\"two\":%b,\"part\":%s,\"servo\":%b}",
+                    at, rpm(), got, swap, two != null, ShotPage.quote(part < 3 ? s("f" + (part + 1)) : ""), part < 3 && feeders[part] instanceof Servo));
             telemetry.addData("Check", at);
             telemetry.addLine("Use the page: http://192.168.43.1:" + page.port() + ", or LB test, A right, B wrong way");
             telemetry.update();

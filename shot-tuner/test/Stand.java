@@ -12,7 +12,7 @@ public class Stand {
     static volatile double wheel, arm = 0, most = 0;          // rpm of the flywheel, plus = throws the ball out; the servo; top speed so far
     static volatile int balls, places;
     static class Motor implements DcMotorEx {
-        final double mount; double dir = 1, power, velocity; boolean closed, noEncoder, wires; double other;
+        double mount, dir = 1, power, velocity; boolean closed, noEncoder, wires; double other;
         Motor(double mount) { this.mount = mount; }
         public void setDirection(DcMotorSimple.Direction d) { dir = d == DcMotorSimple.Direction.REVERSE ? -1 : 1; }
         public void setPower(double p) { power = p; velocity = 0; }
@@ -26,7 +26,7 @@ public class Stand {
             return p * dir * mount;
         }
     }
-    static Motor left = new Motor(-1), right = new Motor(1), wheelFront = new Motor(0);
+    static Motor left = new Motor(-1), right = new Motor(1), wheelFront = new Motor(0), intake = new Motor(0);
     static double[] at = {9, 103.3, 0};
     static volatile double[] to;
 
@@ -56,6 +56,7 @@ public class Stand {
         HardwareMap.all.put("shooterLeft", left);
         HardwareMap.all.put("shooterRight", right);
         HardwareMap.all.put("leftFront", wheelFront);
+        HardwareMap.all.put("intake", intake);
         HardwareMap.all.put("kicker", (Servo) v -> { if (v > .4 && arm <= .4) { balls++; wheel *= .9; } arm = v; });
         LinearOpMode.tick = () -> { world(); ElapsedTime.now = System.nanoTime() / 1e9; try { Thread.sleep(20); } catch (InterruptedException e) { LinearOpMode.stopped = true; } };
         OpModeManagerImpl.programs.put("Shot Tuner", both ? Driving::new : EasyShotTuner::new);
